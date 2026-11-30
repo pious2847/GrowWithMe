@@ -55,8 +55,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ref.read(dietPlannerProvider).ensureTodayPlan();
       ref.read(tipsUpdaterProvider).ensureTodayTips();
       ref.read(modelServiceProvider).ensureLatest();
+      // The NLU model is the offline brain Nana actually uses; keep it warm.
       ref.read(nluServiceProvider).ensureLatest();
-      ref.read(slmServiceProvider).ensureLatest();
+      // nana-slm is still experimental and is not used for inference yet —
+      // don't spend demo-day bandwidth downloading it automatically.
       final custom = await ref.read(dbProvider).upcomingCustomReminders();
       for (final r in custom) {
         ref
@@ -77,7 +79,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ref.read(tipsUpdaterProvider).ensureTodayTips();
         ref.read(modelServiceProvider).ensureLatest();
         ref.read(nluServiceProvider).ensureLatest();
-        ref.read(slmServiceProvider).ensureLatest();
       }
     });
     HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetUri);

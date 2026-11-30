@@ -16,6 +16,7 @@ import '../children/add_child_screen.dart';
 import '../diet/diet_screen.dart';
 import '../pregnancy/add_pregnancy_screen.dart';
 import '../pregnancy/checkin_screen.dart';
+import '../settings/voice_setup_sheet.dart';
 import '../tips/tips_tab.dart';
 
 class _ChatMessage {
@@ -208,13 +209,17 @@ class _NanaChatScreenState extends ConsumerState<NanaChatScreen> {
     if (reply.action != null) {
       await _handleAction(reply);
     } else {
-      _addAssistant(reply.say, offline: !reply.fromLlm, source: reply.source);
+      _addAssistant(
+        reply.say,
+        offline: !reply.fromLlm && reply.source != 'flow',
+        source: reply.source,
+      );
     }
   }
 
   Future<void> _handleAction(NanaReply reply) async {
     final action = reply.action!;
-    final offline = !reply.fromLlm;
+    final offline = !reply.fromLlm && reply.source != 'flow';
     switch (action.name) {
       // Immediate, non-mutating actions
       case 'start_health_check':
@@ -724,7 +729,7 @@ class _NanaChatScreenState extends ConsumerState<NanaChatScreen> {
                           const SizedBox(width: 10),
                           const Expanded(
                             child: Text(
-                              'When the green bolt shows in the chat header, you can use Nana completely offline! Open airplane mode and try asking maternal questions—replies will show which local helper produced them.',
+                              'When the green bolt shows in the chat header, you can use Nana completely offline! Open airplane mode and try asking maternal questions—replies will show which local helper produced them. The SLM adapter is experimental and is not used for chat replies yet.',
                               style: TextStyle(fontSize: 12, height: 1.4),
                             ),
                           ),
@@ -844,6 +849,10 @@ class _NanaChatScreenState extends ConsumerState<NanaChatScreen> {
             tooltip: 'Choose voice engine',
             icon: const Icon(Icons.settings_voice),
             onSelected: (String choice) async {
+              if (choice == 'setup') {
+                await showVoiceSetupSheet(context);
+                return;
+              }
               await ref
                   .read(voiceProviderProvider.notifier)
                   .setProvider(choice);
@@ -861,6 +870,17 @@ class _NanaChatScreenState extends ConsumerState<NanaChatScreen> {
               final activeProvider =
                   ref.watch(voiceProviderProvider).value ?? 'elevenlabs';
               return [
+                const PopupMenuItem<String>(
+                  value: 'setup',
+                  child: Row(
+                    children: [
+                      Icon(Icons.tune_rounded, size: 18),
+                      SizedBox(width: 10),
+                      Text('Voice setup…'),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(),
                 PopupMenuItem<String>(
                   value: 'elevenlabs',
                   child: Row(
@@ -997,7 +1017,7 @@ class _NanaChatScreenState extends ConsumerState<NanaChatScreen> {
                             height: 1.35,
                           ),
                         ),
-                        if (m.offline && m.source != 'quick')
+                        if (m.offline && m.source != 'quick' && m.source != 'flow')
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(

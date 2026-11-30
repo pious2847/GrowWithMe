@@ -21,7 +21,15 @@ const env = {
   },
   nvidia: {
     apiKey: process.env.NVIDIA_API_KEY || '',
-    model: process.env.NVIDIA_MODEL || 'meta/llama-3.1-70b-instruct',
+    // llama-3.1 reached end-of-life on 2026-08-26 (HTTP 410). Nemotron 3.5
+    // Lightning is the current fast free endpoint; max_thinking_tokens:0 in
+    // nanaService keeps it from spending its budget on hidden reasoning.
+    model:
+      process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
+  },
+  groq: {
+    apiKey: process.env.GROQ_API_KEY || '',
+    model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY || '',

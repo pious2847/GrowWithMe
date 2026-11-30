@@ -17,6 +17,33 @@ class NanaAction {
   final Map<String, dynamic> params;
 }
 
+/// A safe, deterministic slot-filling conversation for the one flow a
+/// caregiver most often starts from chat: registering a baby. It runs BEFORE
+/// the network call, so "add a baby" can never be mis-routed to the diet
+/// planner and works instantly even with no signal on stage.
+class _AddChildDraft {
+  final Map<String, dynamic> slots = {};
+  // 0 = name, 1 = sex, 2 = date of birth
+  int step = 0;
+}
+
+const kSymptomWords = [
+  'sick',
+  'fever',
+  'ill',
+  'vomit',
+  'bleed',
+  'convuls',
+  'fit',
+  'diarrh',
+  'cough',
+  'pain',
+  'weak',
+  'not moving',
+  'unwell',
+  'hot body',
+];
+
 class NanaReply {
   const NanaReply(this.say, {this.action, this.source = 'keyword'});
 
@@ -41,7 +68,14 @@ class NanaAssistant {
   final ApiClient _api;
   final NluService? _nlu;
 
+  _AddChildDraft? _addChildDraft;
+
   Future<NanaReply> send(String text, List<Map<String, String>> history) async {
+    // Local, deterministic flows first. They are instant, safe, and immune to
+    // model latency or mis-classification on demo day.
+    final guided = await _guideConversation(text);
+    if (guided != null) return guided;
+
     final context = await buildContext();
     // Two attempts: a failure re-probes the backend routes (USB bridge may
     // have just died — the Wi-Fi route can take over mid-conversation).
@@ -76,6 +110,214 @@ class NanaAssistant {
     return localIntent(text);
   }
 
+  /// Handles the add-baby conversation locally. Returns null when this turn
+  /// is not part of a guided flow, so the normal LLM/offline path continues.
+  Future<NanaReply?> _guideConversation(String text) async {
+    final t = text.toLowerCase().trim();
+
+    // Safety floor: a symptom mention anywhere ends any guided flow and goes
+    // straight to the deterministic health checker.
+    if (kSymptomWords.any(t.contains)) {
+      _addChildDraft = null;
+      return const NanaReply(
+        'I hear you. Let us check this properly and safely right now.',
+        action: NanaAction('start_health_check', {}),
+        source: 'flow',
+      );
+    }
+
+    final draft = _addChildDraft;
+    if (draft != null) {
+      if (_isCancel(t)) {
+        _addChildDraft = null;
+        return const NanaReply(
+          'Okay, we will stop there. You can add a baby any time.',
+          source: 'flow',
+        );
+      }
+      switch (draft.step) {
+        case 0: // name
+          final name = cleanName(text);
+          if (name.isEmpty || name.length > 60) {
+            return const NanaReply(
+              'Please tell me the baby\'s name — for example, "Ama".',
+              source: 'flow',
+            );
+          }
+          draft.slots['name'] = name;
+          draft.step = 1;
+          return const NanaReply(
+            'Thank you. Is the baby a girl or a boy?',
+            source: 'flow',
+          );
+        case 1: // sex
+          String? sex;
+          if (t.contains('girl') ||
+              t.contains('female') ||
+              t.contains('she') ||
+              t.startsWith('f')) {
+            sex = 'female';
+          } else if (t.contains('boy') ||
+              t.contains('male') ||
+              t.contains('he') ||
+              t.startsWith('m')) {
+            sex = 'male';
+          }
+          if (sex == null) {
+            return const NanaReply(
+              'Please say "girl" or "boy".',
+              source: 'flow',
+            );
+          }
+          draft.slots['sex'] = sex;
+          draft.step = 2;
+          return const NanaReply(
+            'When was the baby born? You can say a date like 12 March 2026, '
+            'or simply how old the baby is, like "3 months".',
+            source: 'flow',
+          );
+        case 2: // date of birth / age
+          final dob = parseBirthDate(text);
+          if (dob == null) {
+            return const NanaReply(
+              'I did not catch the date. Please say a date like 12 March '
+              '2026, or "3 months old".',
+              source: 'flow',
+            );
+          }
+          draft.slots['dateOfBirth'] = dob;
+          _addChildDraft = null;
+          return NanaReply(
+            'I have the baby\'s details. Please confirm and I will add them '
+            'and prepare their care calendar.',
+            action: NanaAction('add_child', Map<String, dynamic>.from(draft.slots)),
+            source: 'flow',
+          );
+      }
+    }
+
+    if (asksToAddChild(t)) {
+      _addChildDraft = _AddChildDraft();
+      return const NanaReply(
+        'Let us add your baby. What is the baby\'s name?',
+        source: 'flow',
+      );
+    }
+    return null;
+  }
+
+  static bool _isCancel(String t) =>
+      t == 'no' ||
+      t == 'stop' ||
+      t == 'cancel' ||
+      t.contains('never mind') ||
+      t.contains('forget it');
+
+  static bool asksToAddChild(String t) {
+    final hasNoun = ['baby', 'child', 'kid', 'newborn', 'infant']
+        .any((w) => t.contains(w));
+    if (hasNoun &&
+        RegExp(r'\b(add|register|new|another)\b').hasMatch(t)) {
+      return true;
+    }
+    return RegExp(r'\b(i had|we had|just had|gave birth)\b').hasMatch(t);
+  }
+
+  static String cleanName(String text) {
+    var s = text.trim();
+    for (final prefix in [
+      'her name is ',
+      'his name is ',
+      'she is called ',
+      'he is called ',
+      'name is ',
+      'called ',
+      'named ',
+      'it is ',
+      'it\'s ',
+    ]) {
+      if (s.toLowerCase().startsWith(prefix)) {
+        s = s.substring(prefix.length).trim();
+        break;
+      }
+    }
+    s = s.replaceAll(RegExp(r'[.!?,]'), '').replaceAll('"', '').replaceAll("'", '').trim();
+    if (s.isEmpty) return '';
+    return s[0].toUpperCase() + s.substring(1);
+  }
+
+  /// Accepts ISO dates, D/M/Y, "12 March 2026", "3 months", "2 weeks", etc.
+  /// Returns YYYY-MM-DD or null. Future dates and ages over five years are
+  /// rejected so a misheard word can never create a nonsense care calendar.
+  static String? parseBirthDate(String text) {
+    final t = text.toLowerCase().trim();
+    final now = DateTime.now();
+    DateTime? parsed;
+
+    final iso = RegExp(r'\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b').firstMatch(t);
+    if (iso != null) {
+      parsed = DateTime(
+        int.parse(iso.group(1)!),
+        int.parse(iso.group(2)!),
+        int.parse(iso.group(3)!),
+      );
+    }
+    final numeric = RegExp(r'\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b')
+        .firstMatch(t);
+    if (parsed == null && numeric != null) {
+      var year = int.parse(numeric.group(3)!);
+      if (year < 100) year += 2000;
+      parsed = DateTime(year, int.parse(numeric.group(2)!), int.parse(numeric.group(1)!));
+    }
+
+    const monthNames = [
+      'january', 'february', 'march', 'april', 'may', 'june',
+      'july', 'august', 'september', 'october', 'november', 'december',
+    ];
+    if (parsed == null) {
+      for (var i = 0; i < monthNames.length; i++) {
+        final name = monthNames[i];
+        final dayFirst = RegExp(r'\b(\d{1,2})\s+(?:of\s+)?' + name + r'\b')
+            .firstMatch(t);
+        final monthFirst = RegExp(r'\b' + name + r'\s+(\d{1,2})\b')
+            .firstMatch(t);
+        final day = dayFirst?.group(1) ?? monthFirst?.group(1);
+        if (day != null) {
+          parsed = DateTime(now.year, i + 1, int.parse(day));
+          if (parsed.isAfter(now)) parsed = DateTime(now.year - 1, i + 1, int.parse(day));
+          break;
+        }
+      }
+    }
+
+    if (parsed == null) {
+      final age = RegExp(r'\b(\d{1,2})\s*(day|week|month|year)s?\b')
+          .firstMatch(t);
+      if (age != null) {
+        final n = int.parse(age.group(1)!);
+        final unit = age.group(2)!;
+        final days = unit == 'day'
+            ? n
+            : unit == 'week'
+                ? n * 7
+                : unit == 'month'
+                    ? (n * 30.44).round()
+                    : n * 365;
+        parsed = now.subtract(Duration(days: days));
+      } else if (RegExp(r'\b(today|newborn|just born)\b').hasMatch(t)) {
+        parsed = now;
+      }
+    }
+
+    if (parsed == null) return null;
+    // DateTime rolls invalid days (31 Feb) into the next month — catch that.
+    if (parsed.month < 1 || parsed.month > 12 || parsed.day > 31) return null;
+    if (parsed.isAfter(now) || now.difference(parsed).inDays > 5 * 365) {
+      return null;
+    }
+    return DateFormat('yyyy-MM-dd').format(parsed);
+  }
+
   /// Offline fallback: the deterministic symptom-keyword net ALWAYS runs
   /// first (a symptom mention must open the health check no matter what any
   /// model thinks), then the on-device NLU if downloaded, then keywords.
@@ -85,23 +327,7 @@ class NanaAssistant {
     final name = prefs.getString('userName') ?? '';
     final greetingName = name.isNotEmpty ? name : 'my daughter';
 
-    const symptomWords = [
-      'sick',
-      'fever',
-      'ill',
-      'vomit',
-      'bleed',
-      'convuls',
-      'fit',
-      'diarrh',
-      'cough',
-      'pain',
-      'weak',
-      'not moving',
-      'unwell',
-      'hot body',
-    ];
-    if (symptomWords.any(t.contains)) {
+    if (kSymptomWords.any(t.contains)) {
       return NanaReply(
         'I hear you, $greetingName. Let us check this properly and safely right now.',
         action: const NanaAction('start_health_check', {}),
@@ -222,8 +448,14 @@ class NanaAssistant {
 
   /// Last-resort keyword matching — the pre-NLU behavior, kept as the floor.
   Future<NanaReply> _keywordIntent(String t, String greetingName) async {
-    if (t.contains('child') &&
-        (t.contains('add') || t.contains('new') || t.contains('register'))) {
+    if ((t.contains('child') ||
+            t.contains('baby') ||
+            t.contains('newborn') ||
+            t.contains('infant')) &&
+        (t.contains('add') ||
+            t.contains('new') ||
+            t.contains('register') ||
+            t.contains('had'))) {
       return const NanaReply(
         'Let us add your child together. I will open the form for you.',
         action: NanaAction('open_add_child', {}),

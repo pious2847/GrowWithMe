@@ -11,6 +11,7 @@ import '../plus/plus_controller.dart';
 import '../plus/plus_screen.dart';
 import '../report/weekly_report_screen.dart';
 import 'privacy_info_screen.dart';
+import 'voice_setup_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -156,7 +157,7 @@ class SettingsScreen extends ConsumerWidget {
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(
-                            'Natural speech when online',
+                            'Natural online · clear voice offline',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: AppColors.muted,
                               fontSize: 11.5,
@@ -195,6 +196,12 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => showVoiceSetupSheet(context),
+                  icon: const Icon(Icons.tune_rounded, size: 17),
+                  label: const Text('Choose Nana\'s voice'),
                 ),
               ],
             ),

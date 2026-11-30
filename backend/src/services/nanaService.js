@@ -20,45 +20,95 @@ const NIM_HEADERS = () => ({
   'Content-Type': 'application/json',
 });
 
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+// Decoder-level JSON schemas are opt-in: current free endpoints either reject
+// `guided_json` or spend extra round-trips negotiating it. The reply parser is
+// deliberately forgiving, so an extra 4xx/ retry on every turn is not worth it.
+const GUIDED_JSON_ENABLED = process.env.NV_GUIDED_JSON === 'true';
+
+function nvidiaBody(payload, tokens, useGuided, schema) {
+  const body = { ...payload, max_tokens: tokens };
+  delete body.nvext;
+  const ext = {};
+  // Nemotron 3.5 / Qwen3 / gpt-oss are reasoning models. Without this they
+  // burn the entire max_tokens budget on hidden thinking and return
+  // content:null with finish_reason:length — which used to trigger a 90 s
+  // retry storm on the demo device.
+  if (/nemotron|qwen3|deepseek-v4|gpt-oss/i.test(payload.model || '')) {
+    ext.max_thinking_tokens = 0;
+  }
+  if (useGuided && schema) ext.guided_json = schema;
+  if (Object.keys(ext).length) body.nvext = ext;
+  return body;
+}
+
+async function callGroq(payload, tokens) {
+  if (!env.groq.apiKey) throw new Error('Groq fallback not configured');
+  const { nvext, ...clean } = payload;
+  const res = await axios.post(
+    GROQ_URL,
+    { ...clean, model: env.groq.model, max_tokens: tokens },
+    {
+      headers: {
+        Authorization: `Bearer ${env.groq.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      timeout: 15000,
+    }
+  );
+  return res.data?.choices?.[0]?.message?.content || '';
+}
+
 /**
- * One NIM call with completeness guarantees:
- * - guided_json (decoder-level schema constraint) when a schema is given,
- *   with automatic unguided fallback if the endpoint rejects it;
- * - finish_reason inspection: output cut by the token limit is NEVER parsed —
- *   the call retries with a doubled budget instead.
+ * One LLM call, demo-safe by design:
+ * - reasoning disabled on reasoning models (fast, ~1s instead of ~8s);
+ * - short timeout instead of 90 s, so the app's local brain takes over quickly;
+ * - a second free provider (Groq) is tried before giving up;
+ * - a truncated EMPTY output gets one small budget bump, never an endless retry.
  */
 async function callNim(payload, { schema } = {}) {
-  let useGuided = Boolean(schema);
+  let useGuided = GUIDED_JSON_ENABLED && Boolean(schema);
   let tokens = payload.max_tokens;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const body = { ...payload, max_tokens: tokens };
-    if (useGuided) body.nvext = { guided_json: schema };
+  let lastError;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await axios.post(NIM_URL, body, {
-        headers: NIM_HEADERS(),
-        timeout: 90000,
-      });
+      const res = await axios.post(
+        NIM_URL,
+        nvidiaBody(payload, tokens, useGuided, schema),
+        { headers: NIM_HEADERS(), timeout: 20000 }
+      );
       const choice = res.data?.choices?.[0] || {};
       const content = choice.message?.content || '';
-      if (choice.finish_reason === 'length') {
-        logger.warn(
-          `[nana] output hit the ${tokens}-token limit — retrying with ${tokens * 2}`
-        );
-        tokens *= 2;
-        continue;
+      if (choice.finish_reason === 'length' && !content.trim()) {
+        if (attempt === 0) {
+          tokens = Math.min(tokens + 80, 480);
+          logger.warn(`[nana] empty output (budget exhausted) — retrying at ${tokens}`);
+          continue;
+        }
       }
+      if (!content.trim()) throw new Error('empty model output');
       return content;
     } catch (err) {
       const status = err.response?.status;
+      lastError = err;
       if (useGuided && status >= 400 && status < 500) {
         logger.warn('[nana] guided_json rejected by endpoint — retrying unguided');
         useGuided = false;
         continue;
       }
+      try {
+        logger.warn(
+          `[nana] NVIDIA failed (${status || err.message}) — trying Groq fallback`
+        );
+        return await callGroq(payload, tokens);
+      } catch (groqErr) {
+        logger.error(`[nana] Groq fallback also failed: ${groqErr.message}`);
+      }
       throw err;
     }
   }
-  throw new Error('model output kept exceeding the token limit');
+  throw lastError || new Error('model call failed');
 }
 
 const CHAT_SCHEMA = {
@@ -177,6 +227,8 @@ SAFETY RULES (never break these):
 - You are an AI helper, not a health worker, and you can make mistakes. Never claim certainty about health matters. When advice really matters (symptoms, medicines, feeding a sick child), remind her gently that the nurse or midwife at the clinic has the final word.
 
 ACTIONS you can perform for the user (the app executes them after the user confirms). When you have gathered every required parameter, output the action. If parameters are missing, ask ONE short question at a time.
+- open_add_child: {} (OPENS THE ADD-BABY FORM. Use whenever she wants to add, register or talk about a NEW baby or child — including "add a baby", "my newborn", "I had a baby", "register my child", or when she gives a baby's name and age. NEVER use plan_diet for this.)
+- open_add_pregnancy: {} (use when she says she is pregnant or wants to start tracking a pregnancy)
 - add_child: {"name": string, "sex": "male"|"female", "dateOfBirth": "YYYY-MM-DD"}
 - add_pregnancy: {"expectedDueDate": "YYYY-MM-DD"} (or ask for first day of last period and add 280 days yourself)
 - log_weight: {"childName": string, "weightKg": number}
@@ -187,6 +239,11 @@ ACTIONS you can perform for the user (the app executes them after the user confi
 - open_calendar: {} (shows her full calendar of visits — use when she wants to SEE her appointments/schedule rather than hear today's)
 - open_tips: {} (opens the tips/lessons page with all past advice)
 - start_checkin: {} (starts her weekly pregnancy check-in questions — use when she asks to "do my check-in" or check on the pregnancy without mentioning symptoms; with symptoms use start_health_check instead)
+
+ROUTING RULES — never mix these up:
+- Adding a baby/child (baby, newborn, infant, child, son, daughter, "I had a baby") -> open_add_child. NEVER plan_diet, even if the words "feed" or "food" also appear.
+- Food, meals, eating, feeding questions, or affording food -> plan_diet.
+- Any symptom or danger sign -> start_health_check, always, whatever else she asked.
 
 RESPONSE FORMAT — always reply with ONLY a JSON object, no other text:
 {"say": "<what you tell the user, spoken aloud>", "action": null | {"name": "<action name>", "params": {...}}}
@@ -281,11 +338,65 @@ function parseJsonLoose(raw) {
  * caregiver's data the app builds locally.
  * Returns { say, action } — always safe-parsed.
  */
+const ACTION_ALLOWLIST = new Set([
+  'add_child',
+  'add_pregnancy',
+  'log_weight',
+  'start_health_check',
+  'read_today',
+  'plan_diet',
+  'set_reminder',
+  'open_calendar',
+  'open_tips',
+  'start_checkin',
+  'open_add_child',
+  'open_add_pregnancy',
+]);
+
+const SYMPTOM_RE =
+  /\b(fever|hot body|vomit|bleed|convuls|fit|diarrh|cough|pain|weak|unwell|not moving|sick|ill)\b/i;
+const ADD_CHILD_RE =
+  /\b(add|register|new|another|had|have)\b[^.?!]{0,40}\b(baby|child|kid|newborn|infant|son|daughter)\b|\b(baby|child|newborn)\b[^.?!]{0,30}\b(add|register)\b/i;
+const WANT_PREGNANCY_RE = /\b(pregnan|expecting)\b/i;
+
+/**
+ * Deterministic floor over whatever the model returned. A free model can
+ * still mis-route "add a baby" to the diet planner — on stage that is a
+ * visible defect, so high-stakes intents are corrected here, server-side.
+ */
+function normalizeAction(text, action) {
+  const t = String(text || '').toLowerCase();
+
+  // Symptoms always win. Never let a model talk a caregiver out of a check.
+  if (SYMPTOM_RE.test(t)) {
+    return {
+      name: 'start_health_check',
+      params: { subject: WANT_PREGNANCY_RE.test(t) ? 'pregnancy' : 'child' },
+    };
+  }
+
+  if (ADD_CHILD_RE.test(t)) {
+    if (action?.name === 'open_add_child') return action;
+    if (action?.name === 'add_child') {
+      const p = action.params || {};
+      if (p.name && /^\d{4}-\d{2}-\d{2}$/.test(p.dateOfBirth || '')) {
+        return action;
+      }
+    }
+    return { name: 'open_add_child', params: {} };
+  }
+
+  if (!action || !ACTION_ALLOWLIST.has(action.name)) return null;
+  return action;
+}
+
 async function chat(messages, context) {
   const payload = {
     model: env.nvidia.model,
     temperature: 0.4,
-    max_tokens: 700,
+    // Spoken replies are short. 700 used to leave a reasoning model enough
+    // room to generate ~6 s of text on a live demo connection.
+    max_tokens: 220,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
       { role: 'user', content: `CONTEXT (not written by the user):\n${context}` },
@@ -295,7 +406,12 @@ async function chat(messages, context) {
   };
 
   const raw = await callNim(payload, { schema: CHAT_SCHEMA });
-  return parseReply(raw);
+  const parsed = parseReply(raw);
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  return {
+    say: parsed.say,
+    action: normalizeAction(lastUser?.content || '', parsed.action),
+  };
 }
 
 function parseReply(raw) {
@@ -486,4 +602,5 @@ module.exports = {
   dailyTips,
   configured,
   parseJsonLoose,
+  normalizeAction,
 };

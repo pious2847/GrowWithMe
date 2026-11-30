@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,20 @@ class NanaVoice {
   final AudioPlayer _player = AudioPlayer();
   int _generation = 0;
 
+  /// Natural speech is cached on device. Demo lines and common replies then
+  /// play instantly with no network call, even if the venue Wi-Fi drops.
+  Future<Directory> get _cacheDir async {
+    final dir = await getApplicationSupportDirectory();
+    final cache = Directory('${dir.path}/voice_cache');
+    if (!await cache.exists()) await cache.create(recursive: true);
+    return cache;
+  }
+
+  Future<File> _cacheFile(String provider, String text) async {
+    final key = md5.convert(utf8.encode('$provider|$text')).toString();
+    return File('${(await _cacheDir).path}/$key.mp3');
+  }
+
   /// Speaks and resolves when playback FINISHES — so callers can chain
   /// "speak, then listen" like a phone call. A new speak() silences any
   /// previous one (both engines) before starting.
@@ -31,26 +47,47 @@ class NanaVoice {
     final myGeneration = ++_generation;
     await stop();
 
-    // 1. Try to obtain natural speech audio. Fetch ONLY — nothing audible yet.
+    // 1. Try to obtain natural speech audio. Cache first, then network —
+    //    nothing is audible until step 3, so there is never double audio.
     Uint8List? bytes;
+    final voiceProvider =
+        _ref.read(voiceProviderProvider).value ?? 'elevenlabs';
+    File? cacheFile;
     try {
-      final voiceProvider =
-          _ref.read(voiceProviderProvider).value ?? 'elevenlabs';
-      final res = await _api.dio.post<List<int>>(
-        '/assistant/speak',
-        data: {'text': text, 'provider': voiceProvider},
-        options: Options(
-          responseType: ResponseType.bytes,
-          receiveTimeout: const Duration(seconds: 30),
-        ),
-      );
-      if (res.data != null && res.data!.isNotEmpty) {
-        bytes = Uint8List.fromList(res.data!);
+      cacheFile = await _cacheFile(voiceProvider, text);
+      if (await cacheFile.exists()) {
+        bytes = await cacheFile.readAsBytes();
+        debugPrint('[nana_voice] cache hit: ${bytes.length} bytes');
       }
-      debugPrint('[nana_voice] fetch ok: ${bytes?.length ?? 0} bytes');
-    } catch (e) {
-      debugPrint('[nana_voice] fetch FAILED: $e');
-      bytes = null;
+    } catch (_) {
+      cacheFile = null;
+    }
+
+    if (bytes == null) {
+      try {
+        final res = await _api.dio.post<List<int>>(
+          '/assistant/speak',
+          data: {'text': text, 'provider': voiceProvider},
+          options: Options(
+            responseType: ResponseType.bytes,
+            // Short timeout: a slow venue network must not leave the
+            // caregiver staring at a silent phone.
+            receiveTimeout: const Duration(seconds: 12),
+          ),
+        );
+        if (res.data != null && res.data!.isNotEmpty) {
+          bytes = Uint8List.fromList(res.data!);
+          if (cacheFile != null) {
+            try {
+              await cacheFile.writeAsBytes(bytes, flush: true);
+            } catch (_) {}
+          }
+        }
+        debugPrint('[nana_voice] fetch ok: ${bytes?.length ?? 0} bytes');
+      } catch (e) {
+        debugPrint('[nana_voice] fetch FAILED: $e');
+        bytes = null;
+      }
     }
     // A newer speak() started while we were fetching — abandon quietly.
     if (myGeneration != _generation) return;
