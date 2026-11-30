@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,37 +78,58 @@ class NanaAssistant {
     if (guided != null) return guided;
 
     final context = await buildContext();
-    // Two attempts: a failure re-probes the backend routes (USB bridge may
-    // have just died — the Wi-Fi route can take over mid-conversation).
-    for (var attempt = 0; attempt < 2; attempt++) {
-      try {
-        final res = await _api.dio.post(
-          '/assistant/chat',
-          data: {
-            'messages': [
-              ...history,
-              {'role': 'user', 'content': text},
-            ],
-            'context': context,
-          },
-        );
-        final reply = res.data['reply'] as Map<String, dynamic>;
-        final actionJson = reply['action'] as Map<String, dynamic>?;
-        return NanaReply(
-          reply['say'] as String? ?? '',
-          action: actionJson == null
-              ? null
-              : NanaAction(
-                  actionJson['name'] as String? ?? '',
-                  (actionJson['params'] as Map<String, dynamic>?) ?? {},
-                ),
-          source: 'llm',
-        );
-      } catch (_) {
-        _api.invalidateBaseUrl();
-      }
-    }
+
+    // Deadline race: a fast backend still answers normally, but a sleeping
+    // Render instance or a dead venue connection can never leave the
+    // caregiver staring at "Nana is thinking..." on stage. After 6 seconds
+    // the local brain answers and the network call is left to finish quietly.
+    final answer = await Future.any<NanaReply?>([
+      _askBackend(text, history, context),
+      Future.delayed(const Duration(seconds: 6), () => localIntent(text)),
+    ]);
+    if (answer != null) return answer;
     return localIntent(text);
+  }
+
+  Future<NanaReply?> _askBackend(
+    String text,
+    List<Map<String, String>> history,
+    String context,
+  ) async {
+    try {
+      final res = await _api.dio.post(
+        '/assistant/chat',
+        data: {
+          'messages': [
+            ...history,
+            {'role': 'user', 'content': text},
+          ],
+          'context': context,
+        },
+        options: Options(
+          connectTimeout: const Duration(seconds: 5),
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 6),
+        ),
+      );
+      final reply = res.data['reply'] as Map<String, dynamic>;
+      final actionJson = reply['action'] as Map<String, dynamic>?;
+      return NanaReply(
+        reply['say'] as String? ?? '',
+        action: actionJson == null
+            ? null
+            : NanaAction(
+                actionJson['name'] as String? ?? '',
+                (actionJson['params'] as Map<String, dynamic>?) ?? {},
+              ),
+        source: 'llm',
+      );
+    } catch (_) {
+      // A failed route is re-probed on the next turn (USB bridge may have
+      // died — Wi-Fi can take over mid-conversation).
+      _api.invalidateBaseUrl();
+      return null;
+    }
   }
 
   /// Handles the add-baby conversation locally. Returns null when this turn
