@@ -129,6 +129,46 @@ an allow-list server-side and `clientEventId` makes retries idempotent.
 - Set `NODE_ENV=production` to enable `trust proxy` and require real JWT,
   Mongo and SMS environment variables at boot.
 
+## Deploying on Coolify
+
+The included `Dockerfile` builds a production image with Node 20 and installs
+only production dependencies. In Coolify create a **Dockerfile** service with:
+
+- **Build context:** `backend/`
+- **Dockerfile:** `backend/Dockerfile`
+- **Port:** `5000`
+- **Health check path:** `/health` (also `GET /` and `HEAD /` answer 200)
+- **Start command:** `npm start` (the image already sets this via `CMD`)
+
+Required environment variables in the Coolify service:
+
+| Variable | Notes |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `PORT` | `5000` |
+| `MONGODB_URI` | Your managed MongoDB connection string |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Long random strings |
+| `ARKESEL_API_KEY`, `ARKESEL_SENDER_ID` | SMS/OTP provider |
+| `NVIDIA_API_KEY` | Free key from build.nvidia.com; powers Nana |
+| `NVIDIA_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` (llama-3.1 is retired) |
+| `PUBLIC_URL` | `http://api.growwithme.sslip.io` — used in SMS deep links |
+| `ELEVENLABS_API_KEY` | Natural voice; premade voice ID on free plans |
+| `GROQ_API_KEY` | Optional free backup LLM provider |
+
+Optional: `GROQ_MODEL`, `CLOUDINARY_*`, `GOOGLE_MAPS_API_KEY`,
+`ELEVENLABS_VOICE_ID`, `API_RATE_LIMIT_PER_MIN`, `OTP_DEBUG` (dev only).
+
+Notes specific to this deployment:
+
+- The app talks to `http://api.growwithme.sslip.io/api/v1`; Android cleartext
+  traffic is explicitly allowed in the release manifest.
+- If `NVIDIA_MODEL` is stale (retired/404/410), the service **automatically
+  switches in memory** to Nemotron 3.5 Lightning — no redeploy needed.
+- If all LLM providers are unavailable, `/assistant/chat` returns a safe
+  curated reply with `source: "local"`, and diet-plan/tips/check-in endpoints
+  return empty fallbacks so the app uses its offline libraries instead of
+  surfacing a 500.
+
 ## Verifying the backend
 
 ```bash

@@ -33,6 +33,17 @@ app.get('/health', (req, res) =>
   })
 );
 
+// Coolify/Render and uptime monitors probe "/" with GET and HEAD. Answering
+// keeps those checks green instead of filling the log with 404 warnings.
+app.get('/', (req, res) =>
+  res.json({
+    ok: true,
+    service: 'growwithme-backend',
+    version: pkg.version,
+  })
+);
+app.head('/', (req, res) => res.sendStatus(200));
+
 // Readiness: used by deploys and uptime monitors that should wait for Mongo.
 app.get('/health/ready', (req, res) => {
   const dbState = DB_STATES[mongoose.connection.readyState] || 'unknown';

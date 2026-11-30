@@ -117,14 +117,32 @@ async function synthesizeFishAudio(text) {
 }
 
 /**
- * Synthesize voice based on selected provider.
+ * Synthesize voice based on selected provider. Repeated phrases (greetings,
+ * daily briefing, demo script) are served from memory — no provider latency
+ * and no quota burn on the second playback.
  */
+const audioCache = new Map();
+const AUDIO_CACHE_MAX = 120;
+
 async function synthesize(text, provider = null) {
   const active = getActiveProvider(provider);
-  if (active === 'fish_audio') {
-    return synthesizeFishAudio(text);
+  const key = `${active}|${text}`;
+  if (audioCache.has(key)) {
+    const hit = audioCache.get(key);
+    audioCache.delete(key);
+    audioCache.set(key, hit); // most-recently-used
+    logger.info(`[voice] cache hit (${text.length} chars)`);
+    return hit;
   }
-  return synthesizeElevenLabs(text);
+  const audio =
+    active === 'fish_audio'
+      ? await synthesizeFishAudio(text)
+      : await synthesizeElevenLabs(text);
+  audioCache.set(key, audio);
+  if (audioCache.size > AUDIO_CACHE_MAX) {
+    audioCache.delete(audioCache.keys().next().value);
+  }
+  return audio;
 }
 
 module.exports = { synthesize, configured, quotaBlocked };

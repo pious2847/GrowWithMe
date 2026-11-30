@@ -122,7 +122,7 @@ class NanaAssistant {
                 actionJson['name'] as String? ?? '',
                 (actionJson['params'] as Map<String, dynamic>?) ?? {},
               ),
-        source: 'llm',
+        source: (reply['source'] as String?) ?? 'llm',
       );
     } catch (_) {
       // A failed route is re-probed on the next turn (USB bridge may have

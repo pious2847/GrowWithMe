@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-/// Production backend (Render).
-const kProductionApiBase = 'https://growwithme.onrender.com/api/v1';
+/// Production backend (self-hosted on Coolify).
+/// Cleartext traffic is explicitly allowed in AndroidManifest.xml.
+const kProductionApiBase = 'http://api.growwithme.sslip.io/api/v1';
 
 /// Backend base-URL candidates, tried in order at runtime.
 ///

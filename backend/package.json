@@ -4,6 +4,7 @@
   "description": "GrowWithMe (CareCompanion) backend - care reminders, triage sync, referral alerts and an on-device action-model training feed for maternal and under-five health, starting in Ghana and ready for any country",
   "main": "src/server.js",
   "type": "commonjs",
+  "packageManager": "pnpm@11.5.2",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",

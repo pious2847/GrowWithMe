@@ -26,15 +26,21 @@ const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 // deliberately forgiving, so an extra 4xx/ retry on every turn is not worth it.
 const GUIDED_JSON_ENABLED = process.env.NV_GUIDED_JSON === 'true';
 
-function nvidiaBody(payload, tokens, useGuided, schema) {
-  const body = { ...payload, max_tokens: tokens };
+// A deployed service can keep a stale NVIDIA_MODEL env var (llama-3.1 is
+// EOL). Rather than 500 every request until someone redeploys, switch once
+// in memory to the current free endpoint.
+const FALLBACK_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+let activeModel = env.nvidia.model || FALLBACK_MODEL;
+
+function nvidiaBody(payload, model, tokens, useGuided, schema) {
+  const body = { ...payload, model, max_tokens: tokens };
   delete body.nvext;
   const ext = {};
   // Nemotron 3.5 / Qwen3 / gpt-oss are reasoning models. Without this they
   // burn the entire max_tokens budget on hidden thinking and return
   // content:null with finish_reason:length — which used to trigger a 90 s
   // retry storm on the demo device.
-  if (/nemotron|qwen3|deepseek-v4|gpt-oss/i.test(payload.model || '')) {
+  if (/nemotron|qwen3|deepseek-v4|gpt-oss/i.test(model || '')) {
     ext.max_thinking_tokens = 0;
   }
   if (useGuided && schema) ext.guided_json = schema;
@@ -71,11 +77,11 @@ async function callNim(payload, { schema } = {}) {
   let tokens = payload.max_tokens;
   let lastError;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await axios.post(
         NIM_URL,
-        nvidiaBody(payload, tokens, useGuided, schema),
+        nvidiaBody(payload, activeModel, tokens, useGuided, schema),
         { headers: NIM_HEADERS(), timeout: 20000 }
       );
       const choice = res.data?.choices?.[0] || {};
@@ -92,18 +98,26 @@ async function callNim(payload, { schema } = {}) {
     } catch (err) {
       const status = err.response?.status;
       lastError = err;
+      // Retired or renamed model: heal at runtime, no redeploy required.
+      if ((status === 410 || status === 404) && activeModel !== FALLBACK_MODEL) {
+        logger.warn(
+          `[nana] model ${activeModel} unavailable (${status}) — switching to ${FALLBACK_MODEL}`
+        );
+        activeModel = FALLBACK_MODEL;
+        continue;
+      }
       if (useGuided && status >= 400 && status < 500) {
         logger.warn('[nana] guided_json rejected by endpoint — retrying unguided');
         useGuided = false;
         continue;
       }
-      try {
-        logger.warn(
-          `[nana] NVIDIA failed (${status || err.message}) — trying Groq fallback`
-        );
-        return await callGroq(payload, tokens);
-      } catch (groqErr) {
-        logger.error(`[nana] Groq fallback also failed: ${groqErr.message}`);
+      if (env.groq.apiKey) {
+        logger.warn(`[nana] NVIDIA failed (${status || err.message}) — trying Groq fallback`);
+        try {
+          return await callGroq(payload, tokens);
+        } catch (groqErr) {
+          logger.warn(`[nana] Groq fallback failed: ${groqErr.message}`);
+        }
       }
       throw err;
     }

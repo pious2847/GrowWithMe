@@ -1,0 +1,11 @@
+node_modules
+.env
+*.log
+logs/*
+*.mp3
+*.pdf
+test-report*.js
+test_nana.tmp.js
+nana_test*
+atlas-credentials.env
+.git
