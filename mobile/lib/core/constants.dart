@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart';
 
 /// Production backend (self-hosted on Coolify).
 /// Cleartext traffic is explicitly allowed in AndroidManifest.xml.
-const kProductionApiBase = 'http://api.growwithme.sslip.io/api/v1';
+const kProductionApiBase =
+    'http://d9goafh3nmkt8ll5pow0evh0.161.97.80.67.sslip.io/api/v1';
 
 /// Backend base-URL candidates, tried in order at runtime.
 ///

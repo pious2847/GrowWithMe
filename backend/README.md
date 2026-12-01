@@ -151,7 +151,7 @@ Required environment variables in the Coolify service:
 | `ARKESEL_API_KEY`, `ARKESEL_SENDER_ID` | SMS/OTP provider |
 | `NVIDIA_API_KEY` | Free key from build.nvidia.com; powers Nana |
 | `NVIDIA_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` (llama-3.1 is retired) |
-| `PUBLIC_URL` | `http://api.growwithme.sslip.io` — used in SMS deep links |
+| `PUBLIC_URL` | `http://d9goafh3nmkt8ll5pow0evh0.161.97.80.67.sslip.io` — used in SMS deep links |
 | `ELEVENLABS_API_KEY` | Natural voice; premade voice ID on free plans |
 | `GROQ_API_KEY` | Optional free backup LLM provider |
 
@@ -160,7 +160,7 @@ Optional: `GROQ_MODEL`, `CLOUDINARY_*`, `GOOGLE_MAPS_API_KEY`,
 
 Notes specific to this deployment:
 
-- The app talks to `http://api.growwithme.sslip.io/api/v1`; Android cleartext
+- The app talks to `http://d9goafh3nmkt8ll5pow0evh0.161.97.80.67.sslip.io/api/v1`; Android cleartext
   traffic is explicitly allowed in the release manifest.
 - If `NVIDIA_MODEL` is stale (retired/404/410), the service **automatically
   switches in memory** to Nemotron 3.5 Lightning — no redeploy needed.
