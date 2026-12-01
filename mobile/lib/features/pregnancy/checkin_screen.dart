@@ -104,7 +104,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
       if (_voiceSession) {
         await _speech.stop();
         await _voice.speak(
-          'Thank you, my daughter. Let me look at your answers.',
+          'Thank you, my daughter. I have your answers.',
         );
       }
       await _finish();

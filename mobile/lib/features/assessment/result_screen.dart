@@ -31,14 +31,40 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   @override
   void initState() {
     super.initState();
-    // Urgent guidance is ALWAYS spoken — a caregiver who cannot read must
-    // still hear what to do. Other levels speak only in voice mode.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final autoVoice = ref.read(autoVoiceProvider).value ?? false;
-      if (result.riskLevel == 'urgent' || autoVoice) {
-        ref.read(ttsProvider).speak('${_title()}. ${result.guidance}');
-      }
-    });
+    // Every result is spoken: a caregiver who cannot read must hear what was
+    // found and exactly what to do next, not be left staring at text.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _speakResult());
+  }
+
+  String _nextSteps() => switch (result.riskLevel) {
+        'urgent' =>
+          'Go to the hospital now. Take this result with you. '
+              'If you cannot travel, call for help immediately.',
+        'moderate' =>
+          'Visit a clinic within 24 hours. Watch for bleeding, fever, '
+              'severe pain, or reduced movement.',
+        _ =>
+          'Keep doing your weekly check-ins. If you notice bleeding, fever, '
+              'severe pain, or reduced movement, seek help right away.',
+      };
+
+  String _spokenSummary() {
+    final signs = result.dangerSigns.isEmpty
+        ? ''
+        : 'Signs found: ${result.dangerSigns.join(', ')}. ';
+    return '${_title()}. $signs${result.guidance} ${_nextSteps()}';
+  }
+
+  Future<void> _speakResult() async {
+    final summary = _spokenSummary();
+    final mode = ref.read(voiceModeProvider).value ?? 'natural';
+    // Urgent guidance and device-mode playback must be immediate; otherwise
+    // use Nana's chosen natural voice with its built-in offline fallback.
+    if (result.riskLevel == 'urgent' || mode == 'device') {
+      await ref.read(ttsProvider).speak(summary);
+      return;
+    }
+    await ref.read(nanaVoiceProvider).speak(summary);
   }
 
   Color _color(BuildContext context) => switch (result.riskLevel) {
@@ -118,7 +144,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
               ),
               const Spacer(),
               TextButton.icon(
-                onPressed: () => ref.read(ttsProvider).speak(result.guidance),
+                onPressed: _speakResult,
                 icon: const Icon(Icons.volume_up, size: 18),
                 label: const Text('Listen'),
               ),
