@@ -40,9 +40,9 @@ dependencies:
   flutter_secure_storage: ^10.3.1
   geolocator: ^14.0.3
   image_picker: ^1.2.3
+  # Navigation uses the vendor-neutral geo: URI so no map SDK, tile key or
+  # cloud billing is needed.
   url_launcher: ^6.3.2
-  flutter_map: ^8.3.1
-  latlong2: ^0.10.1
   intl: ^0.20.3
   app_links: ^7.2.1
   tflite_flutter: ^0.12.1

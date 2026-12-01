@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/attention.dart';
 import '../../core/model_service.dart';
+import '../../core/navigation.dart';
 import '../../core/offline_cache.dart';
 import '../../core/pending_actions.dart';
 import '../../core/theme/app_colors.dart';
@@ -289,9 +290,15 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
 
   Future<void> _navigate(dynamic coords) async {
     if (coords is! List || coords.length != 2) return;
-    final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=${coords[1]},${coords[0]}');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final opened = await openInDeviceMaps(
+      (coords[1] as num).toDouble(),
+      (coords[0] as num).toDouble(),
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No navigation app is installed on this phone.'),
+      ));
+    }
   }
 
   void _showProtocol() {
