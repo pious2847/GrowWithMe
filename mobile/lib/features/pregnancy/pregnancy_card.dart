@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/providers.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/ui/app_widgets.dart';
 import '../../data/db/app_database.dart';
 import '../../domain/care_plan.dart';
 import '../../domain/pregnancy_guide.dart';
@@ -11,10 +14,9 @@ import '../children/add_child_screen.dart';
 import 'checkin_screen.dart';
 import 'pregnancy_records_screen.dart';
 
-/// The pregnancy journey card: gestational progress with a local baby-size
-/// analogy, last check-in risk badge, the "check-in due" prompt (every 2–3
-/// days), week-aware do's & don'ts, the registered hospital, and the
-/// "Baby is born" transition into postnatal + newborn care.
+/// The pregnancy journey card: gestational progress, local baby-size analogy,
+/// last check-in risk, the "check-in due" prompt, week-aware do's & don'ts,
+/// registered hospital, and the "Baby is born" transition into postnatal care.
 class PregnancyCard extends ConsumerWidget {
   const PregnancyCard({super.key, required this.pregnancy});
 
@@ -39,7 +41,6 @@ class PregnancyCard extends ConsumerWidget {
       showDragHandle: true,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
-        // Bottom padding tracks the keyboard so the fields stay visible.
         return Padding(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -210,6 +211,68 @@ class PregnancyCard extends ConsumerWidget {
     ).push(MaterialPageRoute(builder: (_) => const AddChildScreen()));
   }
 
+  Widget _riskPill(String? risk) {
+    if (risk == null) return const SizedBox.shrink();
+    final (label, background, foreground) = switch (risk) {
+      'urgent' => (
+        'High risk',
+        AppColors.coralSoft,
+        AppColors.coral
+      ),
+      'moderate' => (
+        'Watch',
+        AppColors.amberSoft,
+        AppColors.amber
+      ),
+      _ => (
+        'All well',
+        AppColors.tealSoft,
+        AppColors.teal
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _guidanceRow({
+    required BuildContext context,
+    required IconData icon,
+    required Color color,
+    required String text,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.inkSoft,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -221,218 +284,241 @@ class PregnancyCard extends ConsumerWidget {
     final progress = (week / 40).clamp(0.0, 1.0);
     final daysLeft = pregnancy.expectedDueDate.difference(now).inDays;
     final guide = guidanceForWeek(week);
-    final risk = pregnancy.lastRiskLevel;
 
-    return Card(
-      color: theme.colorScheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 5,
-                        backgroundColor: Colors.white54,
-                      ),
-                      Center(
-                        child: Text(
-                          'W$week',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'My pregnancy — week $week',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        week >= 37
-                            ? 'Baby is full grown — ready to meet you 👶'
-                            : 'Baby is about the size of ${babySize(week)}',
-                      ),
-                      Text(
-                        daysLeft > 0
-                            ? '~$daysLeft days to ${DateFormat.MMMMd().format(pregnancy.expectedDueDate)}'
-                            : 'Due date passed — stay close to your midwife',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                if (risk != null)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: switch (risk) {
-                      'urgent' => Colors.red.shade100,
-                      'moderate' => Colors.orange.shade100,
-                      _ => Colors.green.shade100,
-                    },
-                    label: Text(
-                      switch (risk) {
-                        'urgent' => 'High risk',
-                        'moderate' => 'Watch',
-                        _ => 'All well',
-                      },
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                        color: switch (risk) {
-                          'urgent' => Colors.red.shade900,
-                          'moderate' => Colors.orange.shade900,
-                          _ => Colors.green.shade900,
-                        },
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconBubble(
+                icon: Icons.pregnant_woman_rounded,
+                color: AppColors.rose,
+                background: AppColors.roseSoft,
+                size: 46,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Week $week',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 3),
+                    Text(
+                      week >= 37
+                          ? 'Baby is fully grown and ready to meet you'
+                          : 'Baby is about the size of ${babySize(week)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _riskPill(pregnancy.lastRiskLevel),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text(
+                'Week $week of 40',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: AppColors.forest,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                daysLeft > 0
+                    ? '$daysLeft days to go'
+                    : 'Due date passed — stay close to your midwife',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 9,
+              color: AppColors.forest,
+              backgroundColor: AppColors.sand,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('First trimester', style: theme.textTheme.labelSmall),
+              Text('Second', style: theme.textTheme.labelSmall),
+              Text('Third', style: theme.textTheme.labelSmall),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.limeSoft,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 19,
+                  color: AppColors.limeInk,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Due: ${DateFormat.MMMMd().format(pregnancy.expectedDueDate)}'
+                    '${daysLeft > 0 ? ' · $daysLeft days away' : ''}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.limeInk,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
-
-            // Check-in: due every 2-3 days, personalized by Nana when online.
-            if (_checkinDue)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
+          ),
+          const SizedBox(height: 14),
+          if (_checkinDue)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => CheckinScreen(pregnancy: pregnancy),
+                  ),
+                ),
+                icon: const Icon(Icons.favorite_rounded),
+                label: const Text('Check-in due — how are you feeling?'),
+              ),
+            )
+          else
+            Row(
+              children: [
+                const Icon(Icons.check_circle, size: 18, color: AppColors.teal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Checked in '
+                    '${DateFormat('EEE d MMM').format(pregnancy.lastCheckinAt!)}'
+                    ' — next in a few days',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+                TextButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => CheckinScreen(pregnancy: pregnancy),
                     ),
                   ),
-                  icon: const Icon(Icons.favorite),
-                  label: const Text('Check-in due — how are you feeling?'),
+                  child: const Text('Check now'),
                 ),
-              )
-            else
-              Row(
-                children: [
-                  const Icon(Icons.check_circle, size: 18, color: Colors.green),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Checked in ${DateFormat('EEE d MMM').format(pregnancy.lastCheckinAt!)} — next in a few days',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => CheckinScreen(pregnancy: pregnancy),
-                      ),
-                    ),
-                    child: const Text('Check now'),
-                  ),
-                ],
-              ),
-
-            // Week-aware do's and don'ts
-            ExpansionTile(
+              ],
+            ),
+          const SizedBox(height: 10),
+          Theme(
+            data: theme.copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 4),
+              leading: IconBubble(
+                icon: Icons.menu_book_rounded,
+                color: AppColors.violet,
+                background: AppColors.violetSoft,
+                size: 32,
+                iconSize: 17,
+              ),
               title: Text(
                 'Do\'s & don\'ts for week $week',
-                style: theme.textTheme.titleSmall,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               children: [
                 for (final d in guide.dos)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('✅ '),
-                        Expanded(child: Text(d)),
-                      ],
-                    ),
+                  _guidanceRow(
+                    context: context,
+                    icon: Icons.check_circle_rounded,
+                    color: AppColors.teal,
+                    text: d,
                   ),
                 for (final d in guide.donts)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('🚫 '),
-                        Expanded(child: Text(d)),
-                      ],
-                    ),
+                  _guidanceRow(
+                    context: context,
+                    icon: Icons.block_rounded,
+                    color: AppColors.coral,
+                    text: d,
                   ),
-                const SizedBox(height: 8),
               ],
             ),
-
-            // Hospital on file — full-width, no cramped link
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  backgroundColor: theme.colorScheme.surface,
-                ),
-                onPressed: () => _editHospital(context, ref),
-                icon: const Icon(Icons.local_hospital, size: 20),
-                label: Text(
-                  pregnancy.hospitalName?.isNotEmpty == true
-                      ? pregnancy.hospitalName!
-                      : 'Add my check-up hospital',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onPressed: () => _editHospital(context, ref),
+                  icon: const Icon(Icons.local_hospital, size: 19),
+                  label: Text(
+                    pregnancy.hospitalName?.isNotEmpty == true
+                        ? pregnancy.hospitalName!
+                        : 'Add my hospital',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            // Records (risk wave) + birth transition, side by side
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      backgroundColor: theme.colorScheme.surface,
-                    ),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const PregnancyRecordsScreen(),
-                      ),
-                    ),
-                    icon: const Icon(Icons.show_chart, size: 20),
-                    label: const Text('My records'),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PregnancyRecordsScreen(),
                     ),
-                    onPressed: () => _babyBorn(context, ref),
-                    icon: const Icon(Icons.child_friendly, size: 20),
-                    label: const Text('Baby is born'),
                   ),
+                  icon: const Icon(Icons.show_chart, size: 19),
+                  label: const Text('Records'),
                 ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onPressed: () => _babyBorn(context, ref),
+              icon: const Icon(Icons.child_friendly, size: 19),
+              label: const Text('Baby is born'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
