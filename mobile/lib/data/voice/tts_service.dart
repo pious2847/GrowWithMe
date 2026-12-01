@@ -6,6 +6,7 @@ const kTtsVoiceKey = 'ttsVoiceName';
 const kTtsLocaleKey = 'ttsLocale';
 const kTtsRateKey = 'ttsRate';
 const kTtsPitchKey = 'ttsPitch';
+const kTtsRateMigratedKey = 'ttsRateCalmMigrated';
 
 /// Voice-first support: reads any app text aloud using the phone's built-in
 /// TTS engine — for caregivers with limited literacy. This is the offline
@@ -26,11 +27,11 @@ class TtsService {
   double _pitch = defaultPitch;
   int _generation = 0;
 
-  /// Slightly slower than neutral: island TTS engines sound hurried at 1.0.
-  static const double defaultRate = 0.9;
+  /// Calm reading pace. Several Android OEM engines sound rushed even at 1.0.
+  static const double defaultRate = 0.75;
   static const double defaultPitch = 1.0;
-  static const double minRate = 0.7;
-  static const double maxRate = 1.1;
+  static const double minRate = 0.5;
+  static const double maxRate = 1.0;
   static const double minPitch = 0.8;
   static const double maxPitch = 1.2;
 
@@ -85,7 +86,15 @@ class TtsService {
     final prefs = await SharedPreferences.getInstance();
     _voiceName = prefs.getString(kTtsVoiceKey) ?? '';
     _locale = prefs.getString(kTtsLocaleKey) ?? 'en-US';
-    _rate = safeRate(prefs.getDouble(kTtsRateKey) ?? defaultRate);
+    // One-time migration: installs saved with the old 0.9/1.3× scale keep
+    // reading too fast. Move them once to the calm default.
+    final migrated = prefs.getBool(kTtsRateMigratedKey) ?? false;
+    final storedRate = prefs.getDouble(kTtsRateKey);
+    _rate = migrated ? safeRate(storedRate ?? defaultRate) : defaultRate;
+    if (!migrated) {
+      await prefs.setDouble(kTtsRateKey, defaultRate);
+      await prefs.setBool(kTtsRateMigratedKey, true);
+    }
     _pitch = safePitch(prefs.getDouble(kTtsPitchKey) ?? defaultPitch);
     try {
       _voices = await _tts.getVoices ?? const [];
@@ -200,7 +209,22 @@ class TtsService {
       ' ',
     );
     s = s.replaceAll(RegExp(r'[#*_`>\[\]]'), '');
-    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    // A single long utterance has no breath pauses on many device engines.
+    // Ending each clause with punctuation makes the engine pause naturally
+    // without splitting into overlapping utterances.
+    final clauses = s
+        .split(RegExp(r'(?<=[.!?])\s+'))
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) => part.endsWith('.') ||
+                  part.endsWith('!') ||
+                  part.endsWith('?')
+              ? part
+              : '$part.',
+        );
+    return clauses.join(' ');
   }
 
   static List<String> _longTextPieces(String text) {

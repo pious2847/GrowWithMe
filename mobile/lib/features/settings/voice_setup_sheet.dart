@@ -72,7 +72,8 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
     s = s.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), ' ');
     s = s.replaceAll(RegExp(r'\b(network|Network|English)\b'), ' ');
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (RegExp(r'^[A-Za-z-]+-language$', caseSensitive: false).hasMatch(s)) {
+    if (RegExp(r'^[A-Za-z-]+-language$', caseSensitive: false).hasMatch(s) ||
+        (!s.contains(' ') && s.split('-').length >= 3)) {
       return 'Phone default voice';
     }
     if (s.isEmpty) return 'Phone default voice';
@@ -276,7 +277,7 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
                     .where((v) => !v.toLowerCase().contains('compact'))
                     .toList();
                 setState(() {
-                  _rate = 0.85;
+                  _rate = 0.7;
                   _pitch = 0.95;
                   if (fuller.isNotEmpty) _voiceName = fuller.first;
                 });
