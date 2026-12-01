@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../data/voice/tts_service.dart';
 
 const _sample = 'Hello, I am Nana. Let us check on the baby together.';
 
@@ -174,9 +175,9 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
           Text('Speed: ${_rate.toStringAsFixed(2)}×'),
           Slider(
             value: _rate,
-            min: 0.7,
-            max: 1.3,
-            divisions: 12,
+            min: TtsService.minRate,
+            max: TtsService.maxRate,
+            divisions: 8,
             label: '${_rate.toStringAsFixed(2)}×',
             onChanged: (v) => setState(() => _rate = v),
           ),

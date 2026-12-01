@@ -22,11 +22,28 @@ class TtsService {
   List<dynamic> _voices = const [];
   String _voiceName = '';
   String _locale = 'en-US';
-  double _rate = 1.0;
-  double _pitch = 1.0;
+  double _rate = defaultRate;
+  double _pitch = defaultPitch;
+  int _generation = 0;
 
-  static const double defaultRate = 1.0;
+  /// Slightly slower than neutral: island TTS engines sound hurried at 1.0.
+  static const double defaultRate = 0.9;
   static const double defaultPitch = 1.0;
+  static const double minRate = 0.7;
+  static const double maxRate = 1.1;
+  static const double minPitch = 0.8;
+  static const double maxPitch = 1.2;
+
+  /// Guards against a bad saved value (older builds allowed up to 1.3×).
+  static double safeRate(double value) {
+    if (value.isNaN || value.isInfinite) return defaultRate;
+    return value.clamp(minRate, maxRate).toDouble();
+  }
+
+  static double safePitch(double value) {
+    if (value.isNaN || value.isInfinite) return defaultPitch;
+    return value.clamp(minPitch, maxPitch).toDouble();
+  }
 
   String get voiceName => _voiceName;
   String get locale => _locale;
@@ -56,28 +73,38 @@ class TtsService {
     final prefs = await SharedPreferences.getInstance();
     _voiceName = prefs.getString(kTtsVoiceKey) ?? '';
     _locale = prefs.getString(kTtsLocaleKey) ?? 'en-US';
-    _rate = prefs.getDouble(kTtsRateKey) ?? defaultRate;
-    _pitch = prefs.getDouble(kTtsPitchKey) ?? defaultPitch;
+    _rate = safeRate(prefs.getDouble(kTtsRateKey) ?? defaultRate);
+    _pitch = safePitch(prefs.getDouble(kTtsPitchKey) ?? defaultPitch);
     try {
       _voices = await _tts.getVoices ?? const [];
     } catch (e) {
       debugPrint('[tts] voice list unavailable: $e');
       _voices = const [];
     }
-    await _tts.setLanguage(_locale);
-    await _tts.setSpeechRate(_rate);
-    await _tts.setPitch(_pitch);
-    await _tts.setVolume(1.0);
-    await _applyVoice();
+    await _applySettings(
+      voiceName: _voiceName,
+      locale: _locale,
+      rate: _rate,
+      pitch: _pitch,
+    );
   }
 
-  Future<void> _applyVoice() async {
-    if (_voiceName.isEmpty) return;
+  Future<void> _applySettings({
+    required String voiceName,
+    required String locale,
+    required double rate,
+    required double pitch,
+  }) async {
+    await _tts.setLanguage(locale);
+    await _tts.setSpeechRate(rate);
+    await _tts.setPitch(pitch);
+    await _tts.setVolume(1.0);
+    if (voiceName.isEmpty) return;
     for (final v in _voices) {
-      if (v is Map && v['name']?.toString() == _voiceName) {
+      if (v is Map && v['name']?.toString() == voiceName) {
         await _tts.setVoice({
           'name': v['name'].toString(),
-          'locale': (v['locale'] ?? _locale).toString(),
+          'locale': (v['locale'] ?? locale).toString(),
         });
         return;
       }
@@ -93,20 +120,22 @@ class TtsService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(kTtsVoiceKey, voiceName);
     await prefs.setString(kTtsLocaleKey, locale);
-    await prefs.setDouble(kTtsRateKey, rate);
-    await prefs.setDouble(kTtsPitchKey, pitch);
+    await prefs.setDouble(kTtsRateKey, safeRate(rate));
+    await prefs.setDouble(kTtsPitchKey, safePitch(pitch));
     await refresh();
   }
 
   Future<void> speak(String text) async {
     await _ready;
-    await _tts.stop();
-    final clean = _spokenText(text);
-    // Short sentence chunks get natural intonation from the engine instead of
-    // one flat, breathless run — and avoid long-utterance cutoffs on Android.
-    for (final chunk in _chunks(clean)) {
-      await _tts.speak(chunk);
-    }
+    // Some Android engines reset rate/pitch after stop(); re-apply every time
+    // so a later reply never comes out faster than the one before it.
+    await _applySettings(
+      voiceName: _voiceName,
+      locale: _locale,
+      rate: _rate,
+      pitch: _pitch,
+    );
+    await _speakNow(text);
   }
 
   /// Speaks with unsaved settings from the setup sheet, then restores the
@@ -119,26 +148,36 @@ class TtsService {
     required String text,
   }) async {
     await _ready;
-    await _tts.stop();
-    await _tts.setLanguage(locale);
-    await _tts.setSpeechRate(rate);
-    await _tts.setPitch(pitch);
-    if (voiceName.isNotEmpty) {
-      for (final v in _voices) {
-        if (v is Map && v['name']?.toString() == voiceName) {
-          await _tts.setVoice({
-            'name': v['name'].toString(),
-            'locale': (v['locale'] ?? locale).toString(),
-          });
-          break;
-        }
-      }
-    }
-    await speak(text);
+    await _applySettings(
+      voiceName: voiceName,
+      locale: locale,
+      rate: safeRate(rate),
+      pitch: safePitch(pitch),
+    );
+    await _speakNow(text);
     await refresh();
   }
 
+  Future<void> _speakNow(String text) async {
+    final myGeneration = ++_generation;
+    final clean = _spokenText(text);
+    if (clean.isEmpty) return;
+    await _tts.stop();
+    if (myGeneration != _generation) return;
+
+    // One utterance. Splitting into sentence chunks made several OEM engines
+    // fire onDone before the audio finished, so the next chunk started while
+    // the previous was still playing — the voice sounded like it sped up.
+    // Utterances over ~4k chars are platform-limited; Nana's replies are far
+    // shorter, so split only that rare case at a sentence boundary.
+    for (final piece in _longTextPieces(clean)) {
+      if (myGeneration != _generation) return;
+      await _tts.speak(piece);
+    }
+  }
+
   Future<void> stop() async {
+    _generation++;
     await _ready;
     await _tts.stop();
   }
@@ -152,21 +191,17 @@ class TtsService {
     return s.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
-  static List<String> _chunks(String text) {
-    if (text.isEmpty) return const [];
-    final sentences = text.split(RegExp(r'(?<=[.!?])\s+'));
-    final out = <String>[];
-    final buffer = StringBuffer();
-    for (final s in sentences) {
-      if (buffer.isNotEmpty && buffer.length + s.length > 220) {
-        out.add(buffer.toString().trim());
-        buffer.clear();
-      }
-      buffer.write('$s ');
+  static List<String> _longTextPieces(String text) {
+    if (text.length <= 3500) return [text];
+    final pieces = <String>[];
+    var remaining = text;
+    while (remaining.length > 3500) {
+      var cut = remaining.lastIndexOf('. ', 3500);
+      if (cut < 1000) cut = 3500;
+      pieces.add(remaining.substring(0, cut + 1).trim());
+      remaining = remaining.substring(cut + 1).trimLeft();
     }
-    if (buffer.toString().trim().isNotEmpty) {
-      out.add(buffer.toString().trim());
-    }
-    return out;
+    if (remaining.isNotEmpty) pieces.add(remaining);
+    return pieces;
   }
 }
