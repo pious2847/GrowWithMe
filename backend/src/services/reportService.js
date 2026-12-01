@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const cloudinary = require('cloudinary').v2;
@@ -72,6 +73,14 @@ const MONTHS = [
 ];
 
 const FONT_DIR = path.join(__dirname, '..', 'assets', 'fonts');
+const LIGHT_LOGO = path.join(
+  __dirname,
+  '..',
+  'assets',
+  'brand',
+  'growwithme-logo-light.png'
+);
+const hasLogo = () => fs.existsSync(LIGHT_LOGO);
 
 /** Fonts are bundled with the backend; fall back to PDF base fonts if absent. */
 function setupFonts(doc) {
@@ -206,7 +215,11 @@ function renderPdf(caregiver, assessment, history, pregnancy, coordinates, known
     const drawRunningHeader = () => {
       doc.rect(0, 0, W, 44).fill(NAVY);
       doc.rect(0, 0, 5, 44).fill(TEAL);
-      set('bold', 11, WHITE).text('GrowWithMe', M, 14);
+      if (hasLogo()) {
+        doc.image(LIGHT_LOGO, M, 13, { width: 92 });
+      } else {
+        set('bold', 11, WHITE).text('GrowWithMe', M, 14);
+      }
       set('mono', 7.2, '#9CC4C0').text('CLINICAL RISK REPORT', M, 29);
       set('mono', 7.5, '#C6D4DF').text(`REF ${ref}`, W - M - 160, 18, {
         width: 160,
@@ -219,14 +232,15 @@ function renderPdf(caregiver, assessment, history, pregnancy, coordinates, known
       doc.rect(0, 0, W, 100).fill(NAVY);
       doc.rect(0, 0, 6, 100).fill(TEAL);
 
-      doc.roundedRect(M, 23, 32, 32, 7).fill(TEAL);
-      set('heavy', 17, WHITE).text('G', M, 29, { width: 32, align: 'center' });
-
-      set('bold', 16.5, WHITE).text('GrowWithMe', M + 44, 24);
+      if (hasLogo()) {
+        doc.image(LIGHT_LOGO, M, 20, { width: 172 });
+      } else {
+        set('bold', 16.5, WHITE).text('GrowWithMe', M, 24);
+      }
       set('mono', 7.4, '#9CC4C0').text(
         'MATERNAL & CHILD CARE PLATFORM',
-        M + 44,
-        46
+        M,
+        52
       );
 
       set('mono', 8, '#D8E3EB').text('CLINICAL RISK REPORT', W - M - 210, 24, {
