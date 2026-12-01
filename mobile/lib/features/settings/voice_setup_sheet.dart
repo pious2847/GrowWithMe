@@ -33,7 +33,7 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
   late double _rate;
   late double _pitch;
   List<VoiceOption> _online = VoiceOption.fallback;
-  List<String> _deviceVoices = const [];
+  List<Map<String, String>> _deviceVoices = const [];
   bool _busy = false;
 
   @override
@@ -55,29 +55,69 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
       final entries = tts.voiceEntries;
       final matching = entries
           .where((e) => (e['locale'] ?? '').toLowerCase().startsWith(language))
-          .map((e) => e['name']!)
           .toList();
-      setState(
-        () => _deviceVoices = matching.isNotEmpty
-            ? matching
-            : entries.map((e) => e['name']!).toList(),
-      );
+      // Several engine voices share a locale and variant; keep one per label
+      // so the picker never shows the same-looking option twice.
+      final seen = <String>{};
+      final unique = <Map<String, String>>[];
+      for (final entry in matching.isNotEmpty ? matching : entries) {
+        final label = _deviceVoiceLabel(
+          entry['name'] ?? '',
+          entry['locale'] ?? '',
+        );
+        if (seen.add(label)) unique.add(entry);
+      }
+      setState(() => _deviceVoices = unique);
     });
   }
 
-  /// Raw Android voice names like "Google US English" are confusing; show
-  /// short human labels and keep the locale visible once.
-  String _deviceVoiceLabel(String raw) {
-    var s = raw.replaceAll(RegExp(r'^com\.[\w.]+\s*'), '');
-    s = s.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), ' ');
-    s = s.replaceAll(RegExp(r'\b(network|Network|English)\b'), ' ');
-    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (RegExp(r'^[A-Za-z-]+-language$', caseSensitive: false).hasMatch(s) ||
-        (!s.contains(' ') && s.split('-').length >= 3)) {
-      return 'Phone default voice';
+  static const _languages = {
+    'en': 'English',
+    'dag': 'Dagbani',
+    'tw': 'Twi',
+    'ha': 'Hausa',
+    'ar': 'Arabic',
+    'fr': 'French',
+    'yo': 'Yoruba',
+    'ig': 'Igbo',
+  };
+  static const _regions = {
+    'US': 'United States',
+    'GB': 'United Kingdom',
+    'AU': 'Australia',
+    'GH': 'Ghana',
+    'NG': 'Nigeria',
+    'CA': 'Canada',
+    'IN': 'India',
+  };
+
+  /// Builds a readable label from the voice's locale and engine variant,
+  /// e.g. `En-us-x-tpf-local` → "English (United States) · on-device".
+  String _deviceVoiceLabel(String raw, String locale) {
+    final code = locale.isEmpty ? raw : locale;
+    final parts = code.replaceAll('_', '-').split('-');
+    final language = parts.isNotEmpty ? parts.first.toLowerCase() : '';
+    final region = parts.length > 1 ? parts[1].toUpperCase() : '';
+    final languageName = _languages[language] ?? language.toUpperCase();
+    final variant = <String>[];
+    final lowerRaw = raw.toLowerCase();
+    if (lowerRaw.contains('local')) variant.add('on-device');
+    if (lowerRaw.contains('network')) variant.add('online');
+    if (lowerRaw.contains('compact')) variant.add('compact');
+    if (lowerRaw.contains('female')) variant.add('female');
+    if (lowerRaw.contains('male') && !lowerRaw.contains('female')) {
+      variant.add('male');
     }
-    if (s.isEmpty) return 'Phone default voice';
-    return '${s[0].toUpperCase()}${s.substring(1)}';
+    final name = region.isEmpty
+        ? languageName
+        : '$languageName (${_regions[region] ?? region})';
+    if (variant.isNotEmpty) return '$name · ${variant.join(' · ')}';
+    if (languageName.isNotEmpty && languageName != code) return name;
+    final cleaned = raw
+        .replaceAll(RegExp(r'^com\.[\w.]+\s*'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.isEmpty ? 'Phone voice' : cleaned;
   }
 
   Future<void> _setMode(String mode) async {
@@ -232,20 +272,25 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              initialValue: _deviceVoices.contains(_voiceName)
+              initialValue: _deviceVoices.any((v) => v['name'] == _voiceName)
                   ? _voiceName
-                  : (_deviceVoices.isNotEmpty ? _deviceVoices.first : null),
+                  : (_deviceVoices.isNotEmpty
+                      ? _deviceVoices.first['name']
+                      : null),
               decoration: const InputDecoration(
                 labelText: 'Phone voice',
                 border: OutlineInputBorder(),
               ),
               items: [
                 const DropdownMenuItem(value: '', child: Text('Phone default')),
-                for (final v in _deviceVoices)
+                for (final entry in _deviceVoices)
                   DropdownMenuItem(
-                    value: v,
+                    value: entry['name'],
                     child: Text(
-                      _deviceVoiceLabel(v),
+                      _deviceVoiceLabel(
+                        entry['name'] ?? '',
+                        entry['locale'] ?? '',
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -274,12 +319,16 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
             TextButton.icon(
               onPressed: () {
                 final fuller = _deviceVoices
-                    .where((v) => !v.toLowerCase().contains('compact'))
+                    .where(
+                      (v) => !(v['name'] ?? '').toLowerCase().contains('compact'),
+                    )
                     .toList();
                 setState(() {
                   _rate = 0.7;
                   _pitch = 0.95;
-                  if (fuller.isNotEmpty) _voiceName = fuller.first;
+                  if (fuller.isNotEmpty) {
+                    _voiceName = fuller.first['name'] ?? '';
+                  }
                 });
               },
               icon: const Icon(Icons.spa_rounded, size: 17),
