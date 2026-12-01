@@ -66,22 +66,24 @@ const chat = asyncHandler(async (req, res) => {
 
 // POST /api/v1/assistant/speak { text, provider } -> audio/mpeg
 const speak = asyncHandler(async (req, res) => {
-  const { text, provider } = req.body || {};
+  const { text, provider, voice: voiceKey } = req.body || {};
   if (!text || typeof text !== 'string') throw ApiError.badRequest('text is required');
 
-  if (!voice.configured(provider)) {
-    throw new ApiError(503, `Voice is not configured on this server for provider: ${provider || 'default'}`);
+  const selected = voiceKey ? voice.resolveVoice(voiceKey, provider) : null;
+  const activeProvider = selected ? selected.provider : provider;
+  if (!voice.configured(activeProvider)) {
+    throw new ApiError(503, `Voice is not configured on this server for provider: ${activeProvider || 'default'}`);
   }
 
   // Quota exhausted recently — answer instantly so the app switches to its
   // device TTS without waiting on a doomed upstream call.
-  if (voice.quotaBlocked(provider)) {
+  if (voice.quotaBlocked(activeProvider)) {
     throw new ApiError(503, 'Natural voice temporarily unavailable (provider quota)');
   }
 
   let audio;
   try {
-    audio = await voice.synthesize(text.slice(0, 900), provider);
+    audio = await voice.synthesize(text.slice(0, 900), provider, voiceKey);
   } catch (err) {
     throw new ApiError(503, 'Natural voice temporarily unavailable');
   }
@@ -144,4 +146,9 @@ const dailyTips = asyncHandler(async (req, res) => {
   res.json({ success: true, tips });
 });
 
-module.exports = { chat, speak, checkinQuestions, dietPlan, dailyTips };
+// GET /api/v1/assistant/voices — friendly natural-voice choices for onboarding/settings.
+const voices = asyncHandler(async (_req, res) => {
+  res.json({ success: true, voices: voice.catalog() });
+});
+
+module.exports = { chat, speak, voices, checkinQuestions, dietPlan, dailyTips };

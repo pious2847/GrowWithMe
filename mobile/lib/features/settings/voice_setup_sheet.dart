@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../data/voice/tts_service.dart';
+import '../../data/voice/voice_catalog.dart';
 
 const _sample = 'Hello, I am Nana. Let us check on the baby together.';
 
-/// Opens Nana's voice setup. Reachable from Settings and straight from the
-/// Nana chat header, so a caregiver can choose a voice before a demo or a
-/// clinic visit without hunting through menus.
+/// Opens Nana's voice setup. Reachable from Settings, the Nana chat header,
+/// and the first-run onboarding flow.
 Future<void> showVoiceSetupSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -26,32 +26,79 @@ class _VoiceSetupSheet extends ConsumerStatefulWidget {
 }
 
 class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
-  late String _provider;
+  late String _mode;
+  late String _voiceKey;
   late String _voiceName;
   late String _locale;
   late double _rate;
   late double _pitch;
-  List<String> _voices = const [];
+  List<VoiceOption> _online = VoiceOption.fallback;
+  List<String> _deviceVoices = const [];
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     final tts = ref.read(ttsProvider);
-    _provider = ref.read(voiceProviderProvider).value ?? 'elevenlabs';
+    _mode = ref.read(voiceModeProvider).value ?? 'natural';
+    _voiceKey = ref.read(voiceKeyProvider).value ?? 'elevenlabs:nana';
     _voiceName = tts.voiceName;
     _locale = tts.locale;
     _rate = tts.rate;
     _pitch = tts.pitch;
-    tts.availableVoices().then((found) {
-      if (mounted) setState(() => _voices = found);
+    ref.read(voiceCatalogProvider.future).then((found) {
+      if (mounted) setState(() => _online = found);
     });
+    tts.availableVoices().then((_) {
+      if (!mounted) return;
+      final language = _locale.split('-').first.toLowerCase();
+      final entries = tts.voiceEntries;
+      final matching = entries
+          .where((e) => (e['locale'] ?? '').toLowerCase().startsWith(language))
+          .map((e) => e['name']!)
+          .toList();
+      setState(
+        () => _deviceVoices = matching.isNotEmpty
+            ? matching
+            : entries.map((e) => e['name']!).toList(),
+      );
+    });
+  }
+
+  /// Raw Android voice names like "Google US English" are confusing; show
+  /// short human labels and keep the locale visible once.
+  String _deviceVoiceLabel(String raw) {
+    var s = raw.replaceAll(RegExp(r'^com\.[\w.]+\s*'), '');
+    s = s.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), ' ');
+    s = s.replaceAll(RegExp(r'\b(network|Network|English)\b'), ' ');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (RegExp(r'^[A-Za-z-]+-language$', caseSensitive: false).hasMatch(s)) {
+      return 'Phone default voice';
+    }
+    if (s.isEmpty) return 'Phone default voice';
+    return '${s[0].toUpperCase()}${s.substring(1)}';
+  }
+
+  Future<void> _setMode(String mode) async {
+    setState(() => _mode = mode);
+    await ref.read(voiceModeProvider.notifier).setMode(mode);
+  }
+
+  Future<void> _pickOnline(VoiceOption option) async {
+    setState(() => _voiceKey = option.key);
+    await ref
+        .read(voiceKeyProvider.notifier)
+        .setVoice(option.key, option.provider);
+    if (_mode != 'natural') await _setMode('natural');
   }
 
   Future<void> _previewNatural() async {
     setState(() => _busy = true);
     try {
+      final previous = _mode;
+      await ref.read(voiceModeProvider.notifier).setMode('natural');
       await ref.read(nanaVoiceProvider).speak(_sample);
+      await ref.read(voiceModeProvider.notifier).setMode(previous);
     } catch (_) {}
     if (mounted) setState(() => _busy = false);
   }
@@ -77,6 +124,7 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
           rate: _rate,
           pitch: _pitch,
         );
+    await ref.read(voiceModeProvider.notifier).setMode(_mode);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -85,7 +133,7 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
     final theme = Theme.of(context);
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.88,
+      initialChildSize: 0.9,
       maxChildSize: 0.96,
       minChildSize: 0.6,
       builder: (context, controller) => ListView(
@@ -106,95 +154,142 @@ class _VoiceSetupSheetState extends ConsumerState<_VoiceSetupSheet> {
           Text('Choose Nana\'s voice', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text(
-            'Pick how Nana sounds to you. You can change this any time.',
+            'Natural voices need internet. The phone voice always works, even '
+            'with no signal.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 20),
-          Text(
-            'ONLINE · NATURAL VOICE',
-            style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.1),
-          ),
-          const SizedBox(height: 8),
-          RadioGroup<String>(
-            groupValue: _provider,
-            onChanged: (v) async {
-              if (v == null) return;
-              setState(() => _provider = v);
-              await ref.read(voiceProviderProvider.notifier).setProvider(v);
-            },
-            child: const Column(
-              children: [
-                RadioListTile<String>(
-                  value: 'elevenlabs',
-                  title: Text('Warm storyteller'),
-                  subtitle: Text('ElevenLabs · needs internet'),
-                ),
-                RadioListTile<String>(
-                  value: 'fish_audio',
-                  title: Text('Expressive voice'),
-                  subtitle: Text('Fish Audio · needs internet'),
-                ),
-              ],
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _previewNatural,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Hear the online voice'),
+          const SizedBox(height: 16),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(
+                value: 'natural',
+                label: Text('Natural'),
+                icon: Icon(Icons.auto_awesome_rounded, size: 16),
+              ),
+              ButtonSegment(
+                value: 'device',
+                label: Text('Phone voice'),
+                icon: Icon(Icons.phonelink_setup_rounded, size: 16),
+              ),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (s) => _setMode(s.first),
           ),
           const SizedBox(height: 22),
-          Text(
-            'OFFLINE · PHONE VOICE',
-            style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.1),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'This voice always works, even with no signal. It is used whenever '
-            'the natural voice cannot be reached.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          if (_mode == 'natural') ...[
+            Text(
+              'NATURAL VOICES · ONLINE',
+              style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.1),
             ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _voices.contains(_voiceName) ? _voiceName : null,
-            decoration: const InputDecoration(
-              labelText: 'Phone voice',
-              border: OutlineInputBorder(),
+            const SizedBox(height: 8),
+            RadioGroup<String>(
+              groupValue: _voiceKey,
+              onChanged: (v) async {
+                if (v == null) return;
+                for (final option in _online) {
+                  if (option.key == v) {
+                    await _pickOnline(option);
+                    return;
+                  }
+                }
+              },
+              child: Column(
+                children: [
+                  for (final option in _online)
+                    RadioListTile<String>(
+                      value: option.key,
+                      title: Text(option.label),
+                      subtitle: Text(
+                        option.provider == 'fish_audio'
+                            ? 'Fish Audio · needs internet'
+                            : 'ElevenLabs · needs internet',
+                      ),
+                    ),
+                ],
+              ),
             ),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('Phone default')),
-              for (final v in _voices)
-                DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis)),
-            ],
-            onChanged: (v) => setState(() => _voiceName = v ?? ''),
-          ),
-          const SizedBox(height: 14),
-          Text('Speed: ${_rate.toStringAsFixed(2)}×'),
-          Slider(
-            value: _rate,
-            min: TtsService.minRate,
-            max: TtsService.maxRate,
-            divisions: 8,
-            label: '${_rate.toStringAsFixed(2)}×',
-            onChanged: (v) => setState(() => _rate = v),
-          ),
-          Text('Pitch: ${_pitch.toStringAsFixed(2)}'),
-          Slider(
-            value: _pitch,
-            min: 0.8,
-            max: 1.2,
-            divisions: 8,
-            label: _pitch.toStringAsFixed(2),
-            onChanged: (v) => setState(() => _pitch = v),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _previewPhone,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Hear the phone voice'),
-          ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _previewNatural,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Hear the selected voice'),
+            ),
+          ] else ...[
+            Text(
+              'PHONE VOICE · ALWAYS OFFLINE',
+              style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.1),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Device voices are generated on the phone, so they sound less '
+              'natural than Nana\'s online voices. A slower speed often sounds '
+              'calmer.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _deviceVoices.contains(_voiceName)
+                  ? _voiceName
+                  : (_deviceVoices.isNotEmpty ? _deviceVoices.first : null),
+              decoration: const InputDecoration(
+                labelText: 'Phone voice',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Phone default')),
+                for (final v in _deviceVoices)
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      _deviceVoiceLabel(v),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _voiceName = v ?? ''),
+            ),
+            const SizedBox(height: 14),
+            Text('Speed: ${_rate.toStringAsFixed(2)}×'),
+            Slider(
+              value: _rate,
+              min: TtsService.minRate,
+              max: TtsService.maxRate,
+              divisions: 8,
+              label: '${_rate.toStringAsFixed(2)}×',
+              onChanged: (v) => setState(() => _rate = v),
+            ),
+            Text('Pitch: ${_pitch.toStringAsFixed(2)}'),
+            Slider(
+              value: _pitch,
+              min: TtsService.minPitch,
+              max: TtsService.maxPitch,
+              divisions: 8,
+              label: _pitch.toStringAsFixed(2),
+              onChanged: (v) => setState(() => _pitch = v),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                final fuller = _deviceVoices
+                    .where((v) => !v.toLowerCase().contains('compact'))
+                    .toList();
+                setState(() {
+                  _rate = 0.85;
+                  _pitch = 0.95;
+                  if (fuller.isNotEmpty) _voiceName = fuller.first;
+                });
+              },
+              icon: const Icon(Icons.spa_rounded, size: 17),
+              label: const Text('Use calmer reading'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _previewPhone,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Hear the phone voice'),
+            ),
+          ],
           const SizedBox(height: 22),
           FilledButton.icon(
             onPressed: _busy ? null : _save,

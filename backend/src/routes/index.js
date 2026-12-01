@@ -154,6 +154,7 @@ router.post('/admin/models', requireAuth, requireRole('admin'), modelController.
 // Nana — AI care educator (LLM proxy + natural voice)
 router.post('/assistant/chat', requireAuth, aiLimit, assistantController.chat);
 router.post('/assistant/speak', requireAuth, aiLimit, assistantController.speak);
+router.get('/assistant/voices', requireAuth, assistantController.voices);
 router.post('/assistant/checkin-questions', requireAuth, aiLimit, assistantController.checkinQuestions);
 router.post('/assistant/diet-plan', requireAuth, aiLimit, assistantController.dietPlan);
 router.post('/assistant/daily-tips', requireAuth, aiLimit, assistantController.dailyTips);

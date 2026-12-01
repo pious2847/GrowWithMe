@@ -41,6 +41,16 @@ const env = {
     apiKey: process.env.FISH_AUDIO_API || '',
     voiceId: process.env.FISH_AUDIO_VOICE_ID || '933563129e564b19a115bedd57b7406a',
     model: process.env.FISH_AUDIO_MODEL || 's2.1-pro-free',
+    // Optional extra voices: FISH_AUDIO_VOICES='[{"key":"nana2","label":"Warm auntie","referenceId":"..."}]'
+    extraVoices: (() => {
+      try {
+        const parsed = JSON.parse(process.env.FISH_AUDIO_VOICES || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        // Invalid JSON is ignored; the default voice still works.
+        return [];
+      }
+    })(),
   },
   voiceProvider: process.env.VOICE_PROVIDER || 'elevenlabs',
   otpTtlMinutes: parseInt(process.env.OTP_TTL_MINUTES || '10', 10),

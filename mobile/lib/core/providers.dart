@@ -18,6 +18,7 @@ import '../data/repositories/care_actions.dart';
 import '../data/sync/sync_service.dart';
 import '../data/voice/nana_voice.dart';
 import '../data/voice/tts_service.dart';
+import '../data/voice/voice_catalog.dart';
 import '../data/widget/widget_service.dart';
 import 'constants.dart';
 
@@ -212,6 +213,65 @@ final voiceProviderProvider =
     AsyncNotifierProvider<VoiceProviderController, String>(
       VoiceProviderController.new,
     );
+
+/// Friendly natural-voice choices from the backend. Falls back to a curated
+/// list so onboarding still works before the first successful sync.
+final voiceCatalogProvider = FutureProvider<List<VoiceOption>>((ref) async {
+  try {
+    final res = await ref.read(apiClientProvider).dio.get<dynamic>(
+          '/assistant/voices',
+        );
+    final raw = res.data is Map ? res.data['voices'] : null;
+    final voices = (raw as List?)
+            ?.whereType<Map>()
+            .map((v) => VoiceOption.fromJson(Map<String, dynamic>.from(v)))
+            .where((v) => v.key.isNotEmpty && v.label.isNotEmpty)
+            .toList() ??
+        const <VoiceOption>[];
+    if (voices.isNotEmpty) return voices;
+  } catch (_) {
+    // Offline / not signed in yet — use the curated list below.
+  }
+  return VoiceOption.fallback;
+});
+
+/// Selected natural voice key, e.g. `elevenlabs:nana` or `fish_audio:default`.
+class VoiceKeyController extends AsyncNotifier<String> {
+  @override
+  Future<String> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('voiceKey') ?? 'elevenlabs:nana';
+  }
+
+  Future<void> setVoice(String key, String provider) async {
+    state = AsyncData(key);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('voiceKey', key);
+    await ref.read(voiceProviderProvider.notifier).setProvider(provider);
+  }
+}
+
+final voiceKeyProvider =
+    AsyncNotifierProvider<VoiceKeyController, String>(VoiceKeyController.new);
+
+/// `natural` uses the online voice when reachable; `device` always uses the
+/// phone's built-in voice (fully offline).
+class VoiceModeController extends AsyncNotifier<String> {
+  @override
+  Future<String> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('voiceMode') ?? 'natural';
+  }
+
+  Future<void> setMode(String mode) async {
+    state = AsyncData(mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('voiceMode', mode);
+  }
+}
+
+final voiceModeProvider =
+    AsyncNotifierProvider<VoiceModeController, String>(VoiceModeController.new);
 
 /// Display name saved at login/onboarding for the home-screen greeting.
 final userNameProvider = FutureProvider<String?>((ref) async {

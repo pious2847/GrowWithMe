@@ -11,6 +11,7 @@ import '../plus/plus_controller.dart';
 import '../plus/plus_screen.dart';
 import '../report/weekly_report_screen.dart';
 import 'privacy_info_screen.dart';
+import '../../data/voice/voice_catalog.dart';
 import 'voice_setup_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -23,7 +24,16 @@ class SettingsScreen extends ConsumerWidget {
     final region = ref.watch(regionProvider).value ?? RegionSettings.defaults;
     final companion = ref.watch(companionVisibleProvider).value ?? true;
     final autoVoice = ref.watch(autoVoiceProvider).value ?? false;
-    final voice = ref.watch(voiceProviderProvider).value ?? 'elevenlabs';
+    final voiceMode = ref.watch(voiceModeProvider).value ?? 'natural';
+    final voiceKey = ref.watch(voiceKeyProvider).value ?? 'elevenlabs:nana';
+    final voiceCatalog =
+        ref.watch(voiceCatalogProvider).value ?? VoiceOption.fallback;
+    final voiceLabel = voiceMode == 'device'
+        ? 'Phone voice · works offline'
+        : voiceCatalog
+                .where((v) => v.key == voiceKey)
+                .map((v) => v.label)
+                .firstWhere((_) => true, orElse: () => 'Natural voice');
     final actionConsent = ref.watch(actionConsentProvider).value ?? false;
     final plus = ref.watch(plusProvider).value ?? const PlusState.free();
 
@@ -157,7 +167,7 @@ class SettingsScreen extends ConsumerWidget {
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(
-                            'Natural online · clear voice offline',
+                            voiceLabel,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: AppColors.muted,
                               fontSize: 11.5,
@@ -169,35 +179,6 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'elevenlabs',
-                      label: Text('ElevenLabs'),
-                      icon: Icon(Icons.auto_awesome_rounded, size: 15),
-                    ),
-                    ButtonSegment(
-                      value: 'fish_audio',
-                      label: Text('Fish Audio'),
-                      icon: Icon(Icons.waves_rounded, size: 15),
-                    ),
-                  ],
-                  selected: {voice},
-                  onSelectionChanged: (s) => ref
-                      .read(voiceProviderProvider.notifier)
-                      .setProvider(s.first),
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                    textStyle: const WidgetStatePropertyAll(
-                      TextStyle(
-                        fontFamily: 'Manrope',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: () => showVoiceSetupSheet(context),
                   icon: const Icon(Icons.tune_rounded, size: 17),

@@ -50,6 +50,18 @@ class TtsService {
   double get rate => _rate;
   double get pitch => _pitch;
 
+  /// Voice entries (name + locale) available on this device.
+  List<Map<String, String>> get voiceEntries => _voices
+      .whereType<Map>()
+      .map(
+        (v) => {
+          'name': v['name']?.toString() ?? '',
+          'locale': v['locale']?.toString() ?? '',
+        },
+      )
+      .where((v) => v['name']!.isNotEmpty)
+      .toList();
+
   /// Voice names available on this device (Google/Samsung/… engines differ).
   Future<List<String>> availableVoices() async {
     await _ready;

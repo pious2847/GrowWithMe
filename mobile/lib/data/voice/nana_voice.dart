@@ -34,8 +34,8 @@ class NanaVoice {
     return cache;
   }
 
-  Future<File> _cacheFile(String provider, String text) async {
-    final key = md5.convert(utf8.encode('$provider|$text')).toString();
+  Future<File> _cacheFile(String provider, String voiceKey, String text) async {
+    final key = md5.convert(utf8.encode('$provider|$voiceKey|$text')).toString();
     return File('${(await _cacheDir).path}/$key.mp3');
   }
 
@@ -52,22 +52,27 @@ class NanaVoice {
     Uint8List? bytes;
     final voiceProvider =
         _ref.read(voiceProviderProvider).value ?? 'elevenlabs';
+    final voiceKey =
+        _ref.read(voiceKeyProvider).value ?? 'elevenlabs:nana';
+    final voiceMode = _ref.read(voiceModeProvider).value ?? 'natural';
     File? cacheFile;
-    try {
-      cacheFile = await _cacheFile(voiceProvider, text);
-      if (await cacheFile.exists()) {
-        bytes = await cacheFile.readAsBytes();
-        debugPrint('[nana_voice] cache hit: ${bytes.length} bytes');
+    if (voiceMode != 'device') {
+      try {
+        cacheFile = await _cacheFile(voiceProvider, voiceKey, text);
+        if (await cacheFile.exists()) {
+          bytes = await cacheFile.readAsBytes();
+          debugPrint('[nana_voice] cache hit: ${bytes.length} bytes');
+        }
+      } catch (_) {
+        cacheFile = null;
       }
-    } catch (_) {
-      cacheFile = null;
     }
 
-    if (bytes == null) {
+    if (bytes == null && voiceMode != 'device') {
       try {
         final res = await _api.dio.post<List<int>>(
           '/assistant/speak',
-          data: {'text': text, 'provider': voiceProvider},
+          data: {'text': text, 'provider': voiceProvider, 'voice': voiceKey},
           options: Options(
             responseType: ResponseType.bytes,
             // Short timeout: a slow venue network must not leave the

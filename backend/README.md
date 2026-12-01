@@ -157,6 +157,7 @@ Required environment variables in the Coolify service:
 | `NVIDIA_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` (llama-3.1 is retired) |
 | `PUBLIC_URL` | `http://d9goafh3nmkt8ll5pow0evh0.161.97.80.67.sslip.io` — used in SMS deep links |
 | `ELEVENLABS_API_KEY` | Natural voice; premade voice ID on free plans |
+| `FISH_AUDIO_VOICES` | Optional JSON array of `{key,label,referenceId}` for extra Fish Audio voices; labels appear in the app's voice picker |
 | `GROQ_API_KEY` | Optional free backup LLM provider |
 
 Optional: `GROQ_MODEL`, `CLOUDINARY_*`, `GOOGLE_MAPS_API_KEY`,

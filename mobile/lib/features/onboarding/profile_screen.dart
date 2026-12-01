@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/ui/app_widgets.dart';
 import '../settings/privacy_info_screen.dart';
+import 'voice_screen.dart';
 
 /// Onboarding profile + consent. Consent must be explicit (MEST policy):
 /// data processing is required to use the app; location-on-urgent and SMS
@@ -71,9 +72,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'smsReminders': _consentSms,
         },
       });
-      ref.read(authControllerProvider.notifier).signedIn();
       if (!mounted) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      // Voice choice is the last onboarding step, then the app opens.
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const VoiceOnboardingScreen()),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
