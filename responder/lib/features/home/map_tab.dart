@@ -337,7 +337,7 @@ class _MapTabState extends State<MapTab> {
             ),
             Positioned(
               left: cx - 22,
-              top: cy + 16,
+              top: cy + 21,
               child: SizedBox(
                 width: 44,
                 child: Text(
@@ -374,12 +374,12 @@ class _MapTabState extends State<MapTab> {
                     left: cx +
                         math.cos((item.bearing! - 90) * math.pi / 180) *
                             maxR *
-                            (item.distance! / 4000).clamp(0.16, 1.0) -
+                            (item.distance! / 4000).clamp(0.30, 1.0) -
                         13,
                     top: cy +
                         math.sin((item.bearing! - 90) * math.pi / 180) *
                             maxR *
-                            (item.distance! / 4000).clamp(0.16, 1.0) -
+                            (item.distance! / 4000).clamp(0.30, 1.0) -
                         13,
                     child: GestureDetector(
                       onTap: () => setState(() => _selectedKey = item.key),
@@ -462,7 +462,7 @@ class _MapTabState extends State<MapTab> {
                 child: FilledButton.icon(
                   onPressed: () => _navigate(item),
                   icon: const Icon(Icons.navigation_rounded, size: 17),
-                  label: const Text('Open in maps'),
+                  label: const Text('Navigate'),
                 ),
               ),
               if (phone != null) ...[
