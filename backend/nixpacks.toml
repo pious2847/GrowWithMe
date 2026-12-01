@@ -1,0 +1,7 @@
+# Coolify/Nixpacks build config. The backend listens on 5000; Coolify's proxy
+# must also be pointed at this port in the service's domain settings.
+[variables]
+PORT = "5000"
+
+[start]
+cmd = "npm start"

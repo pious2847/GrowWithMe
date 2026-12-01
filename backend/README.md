@@ -138,7 +138,11 @@ only production dependencies. In Coolify create a **Dockerfile** service with:
 - **Dockerfile:** `backend/Dockerfile`
 - **Port:** `5000`
 - **Health check path:** `/health` (also `GET /` and `HEAD /` answer 200)
-- **Start command:** `npm start` (the image already sets this via `CMD`)
+- **Domain destination port / internal port:** `5000`. This must be set on
+  the domain in Coolify as well; DNS alone only gets traffic to the VPS, and a
+  wrong proxy port produces `502 Bad Gateway` even when the container is healthy.
+- **Start command:** `npm start` (the Dockerfile sets `CMD`; `nixpacks.toml`
+  pins the same command and `PORT=5000` for Nixpacks builds)
 
 Required environment variables in the Coolify service:
 
