@@ -413,7 +413,7 @@ class _EventTile extends ConsumerWidget {
             IconButton(
               tooltip: 'Read aloud',
               icon: const Icon(Icons.volume_up),
-              onPressed: () => ref.read(ttsProvider).speak(speakText),
+              onPressed: () => ref.read(appVoiceProvider).speak(speakText),
             ),
           ],
         ),

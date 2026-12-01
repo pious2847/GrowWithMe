@@ -27,7 +27,7 @@ class _PrivacyInfoScreenState extends ConsumerState<PrivacyInfoScreen> {
 
   @override
   void dispose() {
-    ref.read(ttsProvider).stop();
+    ref.read(appVoiceProvider).stop();
     super.dispose();
   }
 
@@ -70,7 +70,7 @@ class _PrivacyInfoScreenState extends ConsumerState<PrivacyInfoScreen> {
                 LimeButton(
                   label: 'Listen to this page',
                   icon: Icons.volume_up_rounded,
-                  onPressed: () => ref.read(ttsProvider).speak(_spoken),
+                  onPressed: () => ref.read(appVoiceProvider).speak(_spoken),
                 ),
               ],
             ),

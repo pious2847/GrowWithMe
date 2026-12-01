@@ -27,6 +27,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   TriageResult get result => widget.result;
   String get assessmentId => widget.assessmentId;
   bool get synced => widget.synced;
+  bool _speaking = false;
 
   @override
   void initState() {
@@ -56,15 +57,28 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   }
 
   Future<void> _speakResult() async {
+    if (!mounted) return;
+    setState(() => _speaking = true);
+    // Let the page transition settle before taking the audio focus.
+    await Future.delayed(const Duration(milliseconds: 350));
     final summary = _spokenSummary();
-    final mode = ref.read(voiceModeProvider).value ?? 'natural';
-    // Urgent guidance and device-mode playback must be immediate; otherwise
-    // use Nana's chosen natural voice with its built-in offline fallback.
-    if (result.riskLevel == 'urgent' || mode == 'device') {
-      await ref.read(ttsProvider).speak(summary);
-      return;
+    debugPrint('[result] speaking: ${result.riskLevel} · ${summary.length} chars');
+    try {
+      // Urgent guidance is spoken immediately; everything else uses the
+      // caregiver's selected voice through the shared voice service.
+      await ref
+          .read(appVoiceProvider)
+          .speak(summary, immediate: result.riskLevel == 'urgent');
+    } catch (e) {
+      debugPrint('[result] speech failed: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not speak. Tap Listen to try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _speaking = false);
     }
-    await ref.read(nanaVoiceProvider).speak(summary);
   }
 
   Color _color(BuildContext context) => switch (result.riskLevel) {
@@ -144,9 +158,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
               ),
               const Spacer(),
               TextButton.icon(
-                onPressed: _speakResult,
+                onPressed: _speaking ? null : _speakResult,
                 icon: const Icon(Icons.volume_up, size: 18),
-                label: const Text('Listen'),
+                label: Text(_speaking ? 'Speaking…' : 'Listen'),
               ),
             ],
           ),

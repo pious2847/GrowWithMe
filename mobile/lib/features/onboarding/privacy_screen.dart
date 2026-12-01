@@ -33,12 +33,12 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
 
   @override
   void dispose() {
-    ref.read(ttsProvider).stop();
+    ref.read(appVoiceProvider).stop();
     super.dispose();
   }
 
   void _continue() {
-    ref.read(ttsProvider).stop();
+    ref.read(appVoiceProvider).stop();
     Navigator.of(
       context,
     ).pushReplacement(MaterialPageRoute(builder: (_) => const ProfileScreen()));
@@ -95,7 +95,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () => ref.read(ttsProvider).speak(_spoken),
+                      onPressed: () => ref.read(appVoiceProvider).speak(_spoken),
                       icon: const Icon(Icons.volume_up_rounded, size: 19),
                       label: const Text('Listen to this page'),
                       style: OutlinedButton.styleFrom(

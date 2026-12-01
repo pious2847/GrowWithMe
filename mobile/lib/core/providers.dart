@@ -16,6 +16,7 @@ import '../data/diet/tips_updater.dart';
 import '../data/notifications/notification_service.dart';
 import '../data/repositories/care_actions.dart';
 import '../data/sync/sync_service.dart';
+import '../data/voice/app_voice.dart';
 import '../data/voice/nana_voice.dart';
 import '../data/voice/tts_service.dart';
 import '../data/voice/voice_catalog.dart';
@@ -272,6 +273,15 @@ class VoiceModeController extends AsyncNotifier<String> {
 
 final voiceModeProvider =
     AsyncNotifierProvider<VoiceModeController, String>(VoiceModeController.new);
+
+/// All read-aloud UI actions go through this so the selected voice is used.
+final appVoiceProvider = Provider<AppVoice>(
+  (ref) => AppVoice(
+    () => ref.read(voiceModeProvider).value ?? 'natural',
+    ref.watch(ttsProvider),
+    ref.watch(nanaVoiceProvider),
+  ),
+);
 
 /// Display name saved at login/onboarding for the home-screen greeting.
 final userNameProvider = FutureProvider<String?>((ref) async {

@@ -271,7 +271,7 @@ class _HomeTab extends ConsumerWidget {
         );
       }
     }
-    ref.read(ttsProvider).speak(buffer.toString());
+    ref.read(appVoiceProvider).speak(buffer.toString());
   }
 
   @override
@@ -1520,7 +1520,7 @@ class _TodayMealsCard extends ConsumerWidget {
                         .join(', or ');
                     text.write(' ${slot['time']}: $names.');
                   }
-                  ref.read(nanaVoiceProvider).speak(text.toString());
+                  ref.read(appVoiceProvider).speak(text.toString());
                 },
               ),
               const Icon(
@@ -1709,7 +1709,7 @@ class _AlertsTab extends ConsumerWidget {
                           if (alert.facilityName != null)
                             'Facility: ${alert.facilityName}.',
                         ];
-                        ref.read(ttsProvider).speak(parts.join(' '));
+                        ref.read(appVoiceProvider).speak(parts.join(' '));
                       },
                     ),
                   ],

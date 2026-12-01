@@ -237,7 +237,7 @@ class _TodayCard extends ConsumerWidget {
                   tooltip: 'Read aloud',
                   icon: const Icon(Icons.volume_up),
                   onPressed: () =>
-                      ref.read(ttsProvider).speak('${tip.title}. ${tip.body}'),
+                      ref.read(appVoiceProvider).speak('${tip.title}. ${tip.body}'),
                 ),
               ],
             ),

@@ -85,7 +85,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
     if (_voiceSession) return; // the voice session speaks for itself
     if ((ref.read(autoVoiceProvider).value ?? false) && _questions != null) {
       if (_index < _questions!.length) {
-        ref.read(ttsProvider).speak(_questions![_index].text);
+        ref.read(appVoiceProvider).speak(_questions![_index].text);
       }
     }
   }
@@ -397,7 +397,7 @@ class _CheckinScreenState extends ConsumerState<CheckinScreen> {
           IconButton(
             tooltip: 'Read aloud',
             icon: const Icon(Icons.volume_up),
-            onPressed: () => ref.read(ttsProvider).speak(q.text),
+            onPressed: () => ref.read(appVoiceProvider).speak(q.text),
           ),
         ],
         bottom: PreferredSize(

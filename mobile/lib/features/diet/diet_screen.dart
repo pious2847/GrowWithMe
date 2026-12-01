@@ -96,7 +96,7 @@ class _DietScreenState extends ConsumerState<DietScreen> {
 
     if (mounted) setState(() => _building = false);
     final summary = plan['summary'] as String? ?? '';
-    if (summary.isNotEmpty) ref.read(nanaVoiceProvider).speak(summary);
+    if (summary.isNotEmpty) ref.read(appVoiceProvider).speak(summary);
   }
 
   /// One tap on a recommended meal = "I prepared this": records the meal for
@@ -146,7 +146,7 @@ class _DietScreenState extends ConsumerState<DietScreen> {
 
     if (mounted) setState(() => _building = false);
     final summary = plan['summary'] as String? ?? '';
-    if (summary.isNotEmpty) ref.read(nanaVoiceProvider).speak(summary);
+    if (summary.isNotEmpty) ref.read(appVoiceProvider).speak(summary);
   }
 
   /// Union of a day's rows (duplicates can exist from an earlier bug — they
@@ -521,7 +521,7 @@ class _DietScreenState extends ConsumerState<DietScreen> {
                           .join(', or ');
                       text.write(' ${slot['time']}: you can make $names.');
                     }
-                    ref.read(nanaVoiceProvider).speak(text.toString());
+                    ref.read(appVoiceProvider).speak(text.toString());
                   },
                 ),
               ),

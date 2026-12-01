@@ -60,7 +60,7 @@ class _AssessmentScreenState extends ConsumerState<AssessmentScreen> {
     if (ref.read(autoVoiceProvider).value ?? false) {
       final questions = _visible;
       if (_index < questions.length) {
-        ref.read(ttsProvider).speak(questions[_index].text);
+        ref.read(appVoiceProvider).speak(questions[_index].text);
       }
     }
   }
@@ -186,7 +186,7 @@ class _AssessmentScreenState extends ConsumerState<AssessmentScreen> {
           IconButton(
             tooltip: 'Read question aloud',
             icon: const Icon(Icons.volume_up),
-            onPressed: () => ref.read(ttsProvider).speak(q.text),
+            onPressed: () => ref.read(appVoiceProvider).speak(q.text),
           ),
           IconButton(
             tooltip: 'Voice mode: read every question automatically',
