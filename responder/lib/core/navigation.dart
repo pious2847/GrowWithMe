@@ -2,23 +2,31 @@ import 'dart:math' as math;
 
 import 'package:url_launcher/url_launcher.dart';
 
-/// Hands a coordinate to whatever navigation app the responder already has
-/// installed. The `geo:` scheme is vendor-neutral — no map SDK, no API key,
-/// no cloud billing — and is understood by the map app already present on
-/// most Android devices (verified on-device with Google Maps). It also works
-/// with offline-first alternatives such as CoMaps, Organic Maps, HERE WeGo,
-/// OsmAnd and Maps.me when those are installed.
+/// Hands a coordinate to the map app on the responder's device. No map SDK,
+/// no API key, no cloud billing: the phone draws the pins and route line.
+/// Starts turn-by-turn directions from the device's current location to the
+/// case pin. The device's own map app draws the origin pin, destination pin
+/// and the route line — we never render a basemap ourselves.
+///
+/// Fallback order:
+/// 1. `google.navigation:` — documented Google Maps intent; directions are
+///    always from the user's current location, with a destination pin and
+///    route line. Works on devices with Google Maps preinstalled.
+/// 2. Google Maps directions URL — same behaviour when the app handles the
+///    https link rather than the custom scheme (or opens in a browser).
+/// 3. `geo:` pin — last resort so the responder still gets the coordinates
+///    on a map even if nothing supports turn-by-turn.
 Future<bool> openInDeviceMaps(double lat, double lng) async {
   final position = '$lat,$lng';
 
-  // Try the zoomed URI first. Some OEM map apps ignore query parameters on
-  // geo: links, so retry with a bare coordinate URI before giving up.
   final candidates = <Uri>[
-    Uri(
-      scheme: 'geo',
-      path: position,
-      queryParameters: const {'z': '17'},
-    ),
+    Uri.parse('google.navigation:q=$position&mode=d'),
+    Uri.https('www.google.com', '/maps/dir/', <String, String>{
+      'api': '1',
+      'destination': position,
+      'travelmode': 'driving',
+      'dir_action': 'navigate',
+    }),
     Uri(scheme: 'geo', path: position),
   ];
 
@@ -32,7 +40,7 @@ Future<bool> openInDeviceMaps(double lat, double lng) async {
         return true;
       }
     } catch (_) {
-      // Try the next URI shape.
+      // Try the next candidate.
     }
   }
   return false;

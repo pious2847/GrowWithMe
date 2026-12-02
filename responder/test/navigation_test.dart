@@ -36,5 +36,11 @@ void main() {
           .readAsStringSync();
       expect(manifest, contains('<data android:scheme="geo"/>'));
     });
+
+    test('manifest declares package visibility for turn-by-turn handoff', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(manifest, contains('<data android:scheme="google.navigation"/>'));
+    });
   });
 }
