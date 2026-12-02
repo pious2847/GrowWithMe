@@ -9,17 +9,31 @@ import 'package:url_launcher/url_launcher.dart';
 /// with offline-first alternatives such as CoMaps, Organic Maps, HERE WeGo,
 /// OsmAnd and Maps.me when those are installed.
 Future<bool> openInDeviceMaps(double lat, double lng) async {
-  final uri = Uri(
-    scheme: 'geo',
-    path: '$lat,$lng',
-    queryParameters: const {'z': '17'},
-  );
-  try {
-    if (await canLaunchUrl(uri)) {
-      return launchUrl(uri, mode: LaunchMode.externalApplication);
+  final position = '$lat,$lng';
+
+  // Try the zoomed URI first. Some OEM map apps ignore query parameters on
+  // geo: links, so retry with a bare coordinate URI before giving up.
+  final candidates = <Uri>[
+    Uri(
+      scheme: 'geo',
+      path: position,
+      queryParameters: const {'z': '17'},
+    ),
+    Uri(scheme: 'geo', path: position),
+  ];
+
+  for (final uri in candidates) {
+    try {
+      // Launch directly instead of gating on canLaunchUrl(): on Android 11+
+      // the visibility query in AndroidManifest.xml is required for
+      // canLaunchUrl() to see map apps, and some OEM builds still return
+      // false there while launchUrl() works fine.
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        return true;
+      }
+    } catch (_) {
+      // Try the next URI shape.
     }
-  } catch (_) {
-    return false;
   }
   return false;
 }

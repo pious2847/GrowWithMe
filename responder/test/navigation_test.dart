@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:grow_with_me_responder/core/navigation.dart';
@@ -25,6 +27,14 @@ void main() {
       expect(walkingEstimate(40), 'Under a minute away on foot.');
       expect(walkingEstimate(1600), 'About 19 min on foot.');
       expect(walkingEstimate(10000), contains('h on foot'));
+    });
+  });
+
+  group('Android map handoff', () {
+    test('manifest declares package visibility for geo: links', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(manifest, contains('<data android:scheme="geo"/>'));
     });
   });
 }

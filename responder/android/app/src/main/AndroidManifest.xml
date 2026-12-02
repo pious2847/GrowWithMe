@@ -60,5 +60,12 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
+        <!-- Android 11+ package visibility: without this, canLaunchUrl()
+             cannot see the phone's map app for geo: links and reports
+             "no app found" even though Google Maps is installed. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="geo"/>
+        </intent>
     </queries>
 </manifest>
