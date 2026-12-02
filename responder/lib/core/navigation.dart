@@ -4,8 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Hands a coordinate to whatever navigation app the responder already has
 /// installed. The `geo:` scheme is vendor-neutral — no map SDK, no API key,
-/// no cloud billing — and works with Google Maps, Maps.me, OsmAnd and the
-/// built-in map apps on most Android devices.
+/// no cloud billing — and works with Google Maps, CoMaps, Organic Maps,
+/// HERE WeGo, OsmAnd, Maps.me and the built-in map apps on most Android
+/// devices. Offline-first apps such as CoMaps and Organic Maps are the
+/// recommended choice for field responders with weak coverage.
 Future<bool> openInDeviceMaps(double lat, double lng) async {
   final uri = Uri(
     scheme: 'geo',

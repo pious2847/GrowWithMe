@@ -161,7 +161,9 @@ class _MapTabState extends State<MapTab> {
     final opened = await openInDeviceMaps(coords.lat, coords.lng);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No navigation app is installed on this phone.'),
+        content: Text(
+          'No map app found. Install CoMaps or Organic Maps, then tap Navigate again.',
+        ),
       ));
     }
   }

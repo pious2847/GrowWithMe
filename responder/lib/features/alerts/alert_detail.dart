@@ -296,7 +296,9 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
     );
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No navigation app is installed on this phone.'),
+        content: Text(
+          'No map app found. Install CoMaps or Organic Maps, then tap Navigate again.',
+        ),
       ));
     }
   }
