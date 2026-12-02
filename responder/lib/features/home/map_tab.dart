@@ -162,7 +162,7 @@ class _MapTabState extends State<MapTab> {
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text(
-          'No map app found. Install CoMaps or Organic Maps, then tap Navigate again.',
+          'No map app found. Install a maps app, then tap Navigate again.',
         ),
       ));
     }
