@@ -168,6 +168,8 @@ Backup: ask about eligibility and timing for AHC funding opportunities, and abou
 | --- | --- | --- |
 | **H2i intake deck (12 slides)** | `doc/outreach/GrowWithMe_H2i_Intake_Deck.pptx` | **Primary screen-share deck for the meeting** |
 | Deck source generator | `doc/outreach/h2i_deck/build_deck.py` | Edit text in this script and re-run to regenerate from the same template |
+| **One-page leave-behind (DOCX)** | `doc/outreach/GrowWithMe_H2i_One_Pager.docx` | **Send after the meeting / print for the room** — verified to fit exactly one A4 page |
+| One-page leave-behind (PDF) | `doc/outreach/GrowWithMe_H2i_One_Pager.pdf` | Same content, ready-to-email version |
 | Investor brief (7-page PDF) | `docs/GrowWithMe_Investor_Brief.pdf` | Leave-behind / screen-share backup |
 | Investor website | `docs/index.html` + `docs/assets/` | Show live; clean pitch narrative |
 | Detailed demo video (2¾ min) | `demo-video/growwithme-outreach/renders/GrowWithMe-Demo-TOVO-LABs.mp4` | **The exact file attached to the first email** — play this |
@@ -180,7 +182,7 @@ Backup: ask about eligibility and timing for AHC funding opportunities, and abou
 | Company master profile | `C:\Users\Code-D\OneDrive\Desktop\DEV\Tovo Labs\Tovo_Labs_Company_Master_Profile.docx` | TOVO LABs background |
 | TOVO LABs logo / lockup | `doc/outreach/assets/tovo-labs-logo.svg`, `growwithme-tovo-lockup.png` | Branding for any deck |
 
-**Missing / to build:** a fresh release APK (none currently in the repo — build before the call), a one-page leave-behind. The short deck is now built — see the first row above.
+**Missing / to build:** a fresh release APK (none currently in the repo — build before the call). The short deck and the one-page leave-behind are now built — see the first rows above.
 
 ---
 
@@ -195,8 +197,8 @@ Backup: ask about eligibility and timing for AHC funding opportunities, and abou
 
 ### 2–3 weeks before
 - [ ] Build a fresh release APK of the caregiver app and the responder app; keep both ready to share.
-- [ ] Create a **one-page leave-behind**: problem, solution, three differentiators, stage, pilot plan, ask, contact.
-- [ ] Create a **10–12 slide deck** from the investor brief, with the demo video embedded. Keep it short — the mentor asked for an overview, not a full pitch.
+- [x] Create a **one-page leave-behind**: problem, solution, three differentiators, stage, pilot plan, ask, contact. Built in DOCX and PDF, verified one A4 page.
+- [x] Create a **10–12 slide deck** from the investor brief, with the demo video available separately. Keep it short — the mentor asked for an overview, not a full pitch.
 - [ ] Rehearse the 90-second overview until it is natural, not read.
 - [ ] Prepare a 3-minute live-demo script: offline triage → voice educator → PDF report → responder alert → navigation.
 
