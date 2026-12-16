@@ -20,3 +20,6 @@ timestamp,id,org,to,status,detail
 2026-10-25T07:03:00,16,UNICEF Startup Lab (Ghana),info@unicefstartuplab.org,temp-deferred,4xx connection refused — Gmail auto-retrying up to 47h (until ~Oct 27); reroute only if permanent-failure notice arrives
 2026-10-27T05:43:26,GLOBAL-Medic (Commu,Medic (Community Health Toolkit),hello@medic.org,sent,
 2026-10-27T05:43:54,GLOBAL-Dimagi (Comm,Dimagi (CommCare),info@dimagi.com,sent,
+2026-12-16T10:27:00,GLOBAL-Passport Tur,Passport Turtles (Francis Isberto),contact@passportturtles.com,sent,via Gmail u/4 tovolabs@gmail.com; no attachment - one-pager/demo on request
+2026-12-16T10:29:00,GLOBAL-Medic bum,Medic (Community Health Toolkit),hello@medic.org,sent,via Gmail u/4 tovolabs@gmail.com; no attachment - one-pager on request
+2026-12-16T10:31:00,GLOBAL-Dimagi bum,Dimagi (CommCare),info@dimagi.com,sent,via Gmail u/4 tovolabs@gmail.com; no attachment - one-pager on request
